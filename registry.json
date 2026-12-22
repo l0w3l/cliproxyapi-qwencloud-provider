@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "plugins": [
+    {
+      "id": "qwencloud-apikey",
+      "name": "QwenCloud API Key",
+      "description": "API-key provider for QwenCloud and Alibaba Cloud Model Studio: PAYG and Token Plan, live model catalogs, reasoning support, and local usage quotas.",
+      "author": "l0w3l",
+      "version": "0.1.0",
+      "repository": "https://github.com/l0w3l/cliproxyapi-qwencloud-provider",
+      "homepage": "https://github.com/l0w3l/cliproxyapi-qwencloud-provider",
+      "tags": [
+        "Provider",
+        "Qwen",
+        "Alibaba Cloud",
+        "API Key"
+      ]
+    }
+  ]
+}
