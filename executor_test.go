@@ -61,7 +61,7 @@ func TestBuildRequestEndpointAuthAndReasoning(t *testing.T) {
 	if out.Method != http.MethodPost {
 		t.Fatalf("method = %s", out.Method)
 	}
-	wantURL := "https://ap-southeast-1.maas.qwencloudapi.com/compatible-mode/v1/chat/completions"
+	wantURL := "https://dashscope-intl.aliyuncs.com/compatible-mode/v1/chat/completions"
 	if out.URL != wantURL {
 		t.Fatalf("url = %s, want %s", out.URL, wantURL)
 	}
@@ -102,7 +102,7 @@ func TestBuildRequestEndpointAuthAndReasoning(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if tpOut.URL != "https://token-plan.maas.qwencloudapi.com/compatible-mode/v1/chat/completions" {
+	if tpOut.URL != "https://token-plan.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1/chat/completions" {
 		t.Fatalf("token plan url = %s", tpOut.URL)
 	}
 
@@ -332,7 +332,7 @@ func TestExecuteRewritesModelAndPreservesReasoning(t *testing.T) {
 	if !strings.Contains(string(resp.Payload), `"total_tokens":7`) {
 		t.Fatalf("usage lost: %s", resp.Payload)
 	}
-	if len(fake.requests) != 1 || fake.requests[0].URL != "https://ap-southeast-1.maas.qwencloudapi.com/compatible-mode/v1/chat/completions" {
+	if len(fake.requests) != 1 || fake.requests[0].URL != "https://dashscope-intl.aliyuncs.com/compatible-mode/v1/chat/completions" {
 		t.Fatalf("upstream request = %#v", fake.requests)
 	}
 }
@@ -411,7 +411,7 @@ func TestPrepareHTTPRestrictsHostsAndInjectsAuth(t *testing.T) {
 	}}
 	baseReq := pluginapi.ExecutorHTTPRequest{
 		Method:      http.MethodPost,
-		URL:         "https://ap-southeast-1.maas.qwencloudapi.com/compatible-mode/v1/chat/completions",
+		URL:         "https://dashscope-intl.aliyuncs.com/compatible-mode/v1/chat/completions",
 		Headers:     http.Header{"Authorization": {"Bearer client-secret"}, "X-Test": {"yes"}},
 		Body:        []byte(`{}`),
 		StorageJSON: req.StorageJSON,

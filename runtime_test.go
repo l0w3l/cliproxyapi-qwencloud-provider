@@ -51,21 +51,50 @@ func TestRuntimeRegistrationAndStaticDispatch(t *testing.T) {
 	if reg.SchemaVersion != pluginabi.SchemaVersion {
 		t.Fatalf("schema = %d", reg.SchemaVersion)
 	}
-	if reg.Metadata.Name != providerID || reg.Metadata.Author != "l0w3l" || reg.Metadata.GitHubRepository == "" {
+	if reg.Metadata.Name == "" || reg.Metadata.Name == providerID || reg.Metadata.Author != "l0w3l" || reg.Metadata.GitHubRepository == "" {
 		t.Fatalf("metadata = %#v", reg.Metadata)
 	}
-	if reg.Capabilities.Auth || !reg.Capabilities.Models || !reg.Capabilities.Registrar || !reg.Capabilities.Executor || !reg.Capabilities.Quota || !reg.Capabilities.Usage {
+	if !reg.Capabilities.Auth || !reg.Capabilities.Models || !reg.Capabilities.Registrar || !reg.Capabilities.Executor || !reg.Capabilities.Quota || !reg.Capabilities.Usage {
 		t.Fatalf("capabilities = %#v", reg.Capabilities)
 	}
 
-	// API-key-only provider must not advertise an auth identifier/login flow.
+	// The provider must advertise an AI Providers / Login Providers entry.
 	authOut := rt.Call(ctx, pluginabi.MethodAuthIdentifier, []byte(`{}`))
 	var authEnv pluginabi.Envelope
-	_ = json.Unmarshal(authOut, &authEnv)
-	if authEnv.OK {
-		t.Fatalf("auth identifier unexpectedly advertised: %s", authOut)
+	if err := json.Unmarshal(authOut, &authEnv); err != nil || !authEnv.OK {
+		t.Fatalf("auth identifier missing: %s (%v)", authOut, err)
+	}
+	var authIdent struct {
+		Identifier string `json:"identifier"`
+	}
+	if err := json.Unmarshal(authEnv.Result, &authIdent); err != nil || authIdent.Identifier != providerID {
+		t.Fatalf("auth identifier = %s (%v)", authEnv.Result, err)
 	}
 
+	// Login page starts on loopback and supports the full auth flow.
+	startRaw, _ := json.Marshal(pluginapi.AuthLoginStartRequest{Provider: providerID})
+	startOut := rt.Call(ctx, pluginabi.MethodAuthLoginStart, startRaw)
+	var startEnv pluginabi.Envelope
+	if err := json.Unmarshal(startOut, &startEnv); err != nil || !startEnv.OK {
+		t.Fatalf("login start failed: %s (%v)", startOut, err)
+	}
+	var started pluginapi.AuthLoginStartResponse
+	if err := json.Unmarshal(startEnv.Result, &started); err != nil {
+		t.Fatal(err)
+	}
+	if started.Provider != providerID || !strings.HasPrefix(started.URL, "http://127.0.0.1:") || started.State == "" || started.ExpiresAt.IsZero() {
+		t.Fatalf("login start response = %#v", started)
+	}
+	pollRaw, _ := json.Marshal(pluginapi.AuthLoginPollRequest{Provider: providerID, State: started.State})
+	pollOut := rt.Call(ctx, pluginabi.MethodAuthLoginPoll, pollRaw)
+	var pollEnv pluginabi.Envelope
+	if err := json.Unmarshal(pollOut, &pollEnv); err != nil || !pollEnv.OK {
+		t.Fatalf("login poll failed: %s (%v)", pollOut, err)
+	}
+	var polled pluginapi.AuthLoginPollResponse
+	if err := json.Unmarshal(pollEnv.Result, &polled); err != nil || polled.Status != pluginapi.AuthLoginStatusPending {
+		t.Fatalf("login poll = %s (%#v, %v)", pollEnv.Result, polled, err)
+	}
 	staticOut := rt.Call(ctx, pluginabi.MethodModelStatic, []byte(`{"plugin":{"Name":"qwencloud"}}`))
 	var staticEnv pluginabi.Envelope
 	if err := json.Unmarshal(staticOut, &staticEnv); err != nil || !staticEnv.OK {
@@ -90,4 +119,5 @@ func TestRuntimeRegistrationAndStaticDispatch(t *testing.T) {
 	if err := json.Unmarshal(quotaOut, &quotaEnv); err != nil || !quotaEnv.OK || !strings.Contains(string(quotaEnv.Result), `"identifier":"qwencloud"`) {
 		t.Fatalf("quota identifier = %s", quotaOut)
 	}
+	rt.Call(ctx, pluginabi.MethodPluginShutdown, []byte(`{}`))
 }

@@ -103,7 +103,7 @@ func TestParseAuthPlanInferenceAndValidation(t *testing.T) {
 	if auth.Plan != planTokenPlan || auth.Edition != "PERSONAL" || auth.Region != "ap-southeast-1" {
 		t.Fatalf("unexpected token plan auth: %#v", auth)
 	}
-	if auth.chatCompletionsURL() != "https://token-plan.maas.qwencloudapi.com/compatible-mode/v1/chat/completions" {
+	if auth.chatCompletionsURL() != "https://token-plan.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1/chat/completions" {
 		t.Fatalf("token url = %s", auth.chatCompletionsURL())
 	}
 
@@ -129,7 +129,7 @@ func TestParseAuthPlanInferenceAndValidation(t *testing.T) {
 	if auth.Plan != planPayg || auth.Edition != "TEAM" || auth.Region != "us-east-1" {
 		t.Fatalf("unexpected payg auth: %#v", auth)
 	}
-	if auth.chatCompletionsURL() != "https://us-east-1.maas.qwencloudapi.com/compatible-mode/v1/chat/completions" {
+	if auth.chatCompletionsURL() != "https://dashscope-us.aliyuncs.com/compatible-mode/v1/chat/completions" {
 		t.Fatalf("payg url = %s", auth.chatCompletionsURL())
 	}
 	if !reflect.DeepEqual(auth.Excluded, []string{"qwen3-vl-*"}) {

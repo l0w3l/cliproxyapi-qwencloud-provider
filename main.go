@@ -23,6 +23,7 @@ type instance struct {
 	models   *modelsProvider
 	executor *qwenExecutor
 	quota    *quotaProvider
+	auth     *authProvider
 }
 
 type plugin struct {
@@ -44,10 +45,16 @@ func makePlugin(host providerkit.Caller) (*providerkit.Runtime, error) {
 	p := &plugin{}
 	def := providerkit.Definition{
 		Metadata: pluginapi.Metadata{
-			Name:             providerID,
+			Name:             "QwenCloud / Alibaba Cloud (Token Plan)",
 			Version:          providerVersion,
 			Author:           "l0w3l",
 			GitHubRepository: "https://github.com/l0w3l/cliproxyapi-qwencloud-provider",
+			ConfigFields: []pluginapi.ConfigField{
+				{Name: "region", Type: pluginapi.ConfigFieldTypeString, Default: defaultRegion, Description: "Default region for auth files and control-plane requests."},
+				{Name: "payg_base_url", Type: pluginapi.ConfigFieldTypeString, Default: "", Description: "Optional PAYG base URL; empty selects the official regional endpoint."},
+				{Name: "token_plan_base_url", Type: pluginapi.ConfigFieldTypeString, Default: defaultTokenPlanBaseURL, Description: "Token Plan OpenAI-compatible base URL."},
+				{Name: "payg_models_url", Type: pluginapi.ConfigFieldTypeString, Default: "", Description: "Optional live PAYG model-list URL."},
+			},
 		},
 		ModelNamespace: modelNamespace,
 		Configure: func(_ context.Context, raw []byte) error {
@@ -59,13 +66,27 @@ func makePlugin(host providerkit.Caller) (*providerkit.Runtime, error) {
 			next.models = newModelsProvider(cfg)
 			next.executor = newExecutor(cfg)
 			next.quota = newQuotaProvider(cfg, nil)
+			next.auth = newAuthProvider(cfg)
 			p.mu.Lock()
+			previous := p.inst
 			p.inst = next
 			p.mu.Unlock()
+			if previous != nil && previous.auth != nil {
+				previous.auth.Close()
+			}
+			return nil
+		},
+		OnQuiesce: func(context.Context) error {
+			p.closeLogins()
+			return nil
+		},
+		OnShutdown: func(context.Context) error {
+			p.closeLogins()
 			return nil
 		},
 		ConfigEquivalent: configsEquivalent,
 		Capabilities: pluginapi.Capabilities{
+			AuthProvider:          p,
 			ModelRegistrar:        p,
 			ModelProvider:         p,
 			Executor:              p,
@@ -104,6 +125,49 @@ func (p *plugin) ModelsForAuth(ctx context.Context, req pluginapi.AuthModelReque
 }
 
 func (p *plugin) Identifier() string { return providerID }
+
+func (p *plugin) CredentialProviders() []string { return []string{providerID} }
+
+func (p *plugin) closeLogins() {
+	p.mu.RLock()
+	inst := p.inst
+	p.mu.RUnlock()
+	if inst != nil && inst.auth != nil {
+		inst.auth.Close()
+	}
+}
+
+func (p *plugin) ParseAuth(ctx context.Context, req pluginapi.AuthParseRequest) (pluginapi.AuthParseResponse, error) {
+	inst, err := p.current()
+	if err != nil {
+		return pluginapi.AuthParseResponse{}, err
+	}
+	return inst.auth.ParseAuth(ctx, req)
+}
+
+func (p *plugin) StartLogin(ctx context.Context, req pluginapi.AuthLoginStartRequest) (pluginapi.AuthLoginStartResponse, error) {
+	inst, err := p.current()
+	if err != nil {
+		return pluginapi.AuthLoginStartResponse{}, err
+	}
+	return inst.auth.StartLogin(ctx, req)
+}
+
+func (p *plugin) PollLogin(ctx context.Context, req pluginapi.AuthLoginPollRequest) (pluginapi.AuthLoginPollResponse, error) {
+	inst, err := p.current()
+	if err != nil {
+		return pluginapi.AuthLoginPollResponse{}, err
+	}
+	return inst.auth.PollLogin(ctx, req)
+}
+
+func (p *plugin) RefreshAuth(ctx context.Context, req pluginapi.AuthRefreshRequest) (pluginapi.AuthRefreshResponse, error) {
+	inst, err := p.current()
+	if err != nil {
+		return pluginapi.AuthRefreshResponse{}, err
+	}
+	return inst.auth.RefreshAuth(ctx, req)
+}
 
 func (p *plugin) Execute(ctx context.Context, req pluginapi.ExecutorRequest) (pluginapi.ExecutorResponse, error) {
 	inst, err := p.current()
@@ -173,6 +237,7 @@ func (p *plugin) HandleUsage(ctx context.Context, record pluginapi.UsageRecord) 
 
 // QuotaIdentifier satisfies neither SDK interface directly; plugin implements
 // Identifier() for both the executor and quota provider.
+var _ pluginapi.AuthProvider = (*plugin)(nil)
 var _ pluginapi.ModelRegistrar = (*plugin)(nil)
 var _ pluginapi.ModelProvider = (*plugin)(nil)
 var _ pluginapi.ProviderExecutor = (*plugin)(nil)

@@ -139,13 +139,14 @@ func (a *accounting) snapshot(authID string, now time.Time) usageSnapshot {
 }
 
 type quotaProvider struct {
-	cfg   *config
-	acct  *accounting
-	cache *providerkit.CachedQuota
+	cfg              *config
+	acct             *accounting
+	cache            *providerkit.CachedQuota
+	controlForRegion func(region string) *controlClient
 }
 
 func newQuotaProvider(cfg *config, now func() time.Time) *quotaProvider {
-	p := &quotaProvider{cfg: cfg, acct: newAccounting(now)}
+	p := &quotaProvider{cfg: cfg, acct: newAccounting(now), controlForRegion: newControlClient}
 	p.cache = providerkit.NewCachedQuotaWithTTL(providerID, "QwenCloud", func(ctx context.Context, req pluginapi.QuotaFetchRequest) (pluginapi.QuotaFetchResponse, error) {
 		return p.fetchLocal(ctx, req)
 	}, cfg.QuotaCacheTTL)
@@ -194,16 +195,23 @@ func (p *quotaProvider) HandleUsage(_ context.Context, record pluginapi.UsageRec
 	p.cache.Invalidate(authID)
 }
 
-func (p *quotaProvider) fetchLocal(_ context.Context, req pluginapi.QuotaFetchRequest) (pluginapi.QuotaFetchResponse, error) {
+func (p *quotaProvider) fetchLocal(ctx context.Context, req pluginapi.QuotaFetchRequest) (pluginapi.QuotaFetchResponse, error) {
 	auth, err := parseAuthConfig(p.cfg, req.StorageJSON, req.Metadata)
 	if err != nil {
 		return pluginapi.QuotaFetchResponse{}, err
+	}
+	now := p.acct.now().UTC()
+	if auth.OAuthAccessToken != "" && !oauthTokenExpired(auth.OAuthExpiresAt, now) {
+		client := p.controlClientForRegion(auth.Region)
+		official, err := client.FetchPersonalQuota(ctx, auth.OAuthAccessToken)
+		if err == nil {
+			return formatOfficialQuota(official), nil
+		}
 	}
 	authID := strings.TrimSpace(req.AuthID)
 	if authID == "" {
 		authID = strings.TrimSpace(req.AuthIndex)
 	}
-	now := p.acct.now().UTC()
 	snap := p.acct.snapshot(authID, now)
 	limits := mergeLimits(p.cfg.QuotaLimits, auth.QuotaLimits)
 
@@ -233,6 +241,71 @@ func (p *quotaProvider) fetchLocal(_ context.Context, req pluginapi.QuotaFetchRe
 		resp.Groups = []pluginapi.QuotaGroup{{DisplayName: "Local usage limits", Buckets: buckets}}
 	}
 	return resp, nil
+}
+
+func (p *quotaProvider) controlClientForRegion(region string) *controlClient {
+	if p.controlForRegion != nil {
+		return p.controlForRegion(region)
+	}
+	return newControlClient(region)
+}
+
+func oauthTokenExpired(expiresAt string, now time.Time) bool {
+	expiresAt = strings.TrimSpace(expiresAt)
+	if expiresAt == "" {
+		return false
+	}
+	t, err := time.Parse(time.RFC3339, expiresAt)
+	if err != nil {
+		return false
+	}
+	return now.After(t.Add(-time.Minute))
+}
+
+func formatOfficialQuota(pq *personalQuota) pluginapi.QuotaFetchResponse {
+	if pq == nil || !pq.Subscription.Active {
+		return pluginapi.QuotaFetchResponse{
+			Subscription: &pluginapi.QuotaSubscription{Plan: "No Active Personal Token Plan"},
+		}
+	}
+	buckets := make([]pluginapi.QuotaBucket, 0, len(pq.Windows))
+	for _, w := range pq.Windows {
+		remaining := math.Round((1-w.UsedRatio)*10000) / 10000
+		if remaining < 0 {
+			remaining = 0
+		}
+		if remaining > 1 {
+			remaining = 1
+		}
+		reset := ""
+		if w.ResetTimeMs > 0 {
+			reset = time.UnixMilli(w.ResetTimeMs).UTC().Format(time.RFC3339)
+		}
+		buckets = append(buckets, providerkit.NewQuotaBucket(w.Cycle, remaining, reset))
+	}
+	var summary []pluginapi.QuotaMetric
+	if pq.Subscription.RemainingDays >= 0 && pq.Subscription.EndTimeMs > 0 {
+		summary = append(summary, pluginapi.QuotaMetric{
+			Key:    "remaining_days",
+			Label:  "Plan days left",
+			Value:  float64(pq.Subscription.RemainingDays),
+			Unit:   "days",
+			Format: "number",
+		})
+	}
+	var groups []pluginapi.QuotaGroup
+	if len(buckets) > 0 {
+		groups = []pluginapi.QuotaGroup{{DisplayName: "Official Token Plan quota", Buckets: buckets}}
+	}
+	return pluginapi.QuotaFetchResponse{
+		Subscription: &pluginapi.QuotaSubscription{
+			Plan:     "Token Plan Personal",
+			TierName: tierDisplayName(pq.Subscription.SpecCode),
+			TierID:   pq.Subscription.SpecCode,
+		},
+		Summary: summary,
+		Groups:  groups,
+	}
 }
 
 func remainingFraction(limit, used int64) float64 {

@@ -29,6 +29,13 @@ type authConfig struct {
 	Excluded      []string
 	Thinking      thinkingDefaults
 	QuotaLimits   map[string]LimitSpec
+
+	OAuthAccessToken  string
+	OAuthRefreshToken string
+	OAuthExpiresAt    string
+	OAuthClientID     string
+	Email             string
+	AliyunID          string
 }
 
 func authError(message string) error {
@@ -170,25 +177,61 @@ func parseAuthConfig(cfg *config, storage []byte, metadata map[string]any) (*aut
 		if plan == planTokenPlan {
 			resolvedBase = strings.TrimRight(cfg.regionTemplate(cfg.TokenPlanBaseURL, region), "/")
 		} else {
-			resolvedBase = strings.TrimRight(cfg.regionTemplate(cfg.PaygBaseURL, region), "/")
+			template := cfg.PaygBaseURL
+			if template == "" {
+				resolvedBase = defaultPaygBaseURLForRegion(region)
+			} else {
+				resolvedBase = strings.TrimRight(cfg.regionTemplate(template, region), "/")
+			}
 		}
 	}
+	oauthToken, _, _ := authString(fields, "oauth_access_token")
+	oauthRefresh, _, _ := authString(fields, "oauth_refresh_token")
+	oauthExpires, _, _ := authString(fields, "oauth_expires_at")
+	oauthClientID, _, _ := authString(fields, "oauth_client_id")
+	email, _, _ := authString(fields, "email")
+	aliyunID, _, _ := authString(fields, "aliyun_id")
 	ac := &authConfig{
-		APIKey:        apiKey,
-		Plan:          plan,
-		Region:        region,
-		BaseURL:       resolvedBase,
-		CustomBaseURL: customBase != "",
-		Edition:       edition,
-		Label:         label,
-		Excluded:      excluded,
-		Thinking:      thinking,
-		QuotaLimits:   quotaLimits,
+		APIKey:            apiKey,
+		Plan:              plan,
+		Region:            region,
+		BaseURL:           resolvedBase,
+		CustomBaseURL:     customBase != "",
+		Edition:           edition,
+		Label:             label,
+		Excluded:          excluded,
+		Thinking:          thinking,
+		QuotaLimits:       quotaLimits,
+		OAuthAccessToken:  oauthToken,
+		OAuthRefreshToken: oauthRefresh,
+		OAuthExpiresAt:    oauthExpires,
+		OAuthClientID:     oauthClientID,
+		Email:             email,
+		AliyunID:          aliyunID,
 	}
 	if err := validateEndpointURL(ac.BaseURL, false, false); err != nil {
 		return nil, authError("resolved base_url is invalid")
 	}
 	return ac, nil
+}
+
+func defaultPaygBaseURLForRegion(region string) string {
+	switch strings.ToLower(strings.TrimSpace(region)) {
+	case "ap-southeast-1":
+		return "https://dashscope-intl.aliyuncs.com/compatible-mode/v1"
+	case "cn-beijing":
+		return "https://dashscope.aliyuncs.com/compatible-mode/v1"
+	case "us-east-1":
+		return "https://dashscope-us.aliyuncs.com/compatible-mode/v1"
+	case "cn-hongkong":
+		return "https://cn-hongkong.dashscope.aliyuncs.com/compatible-mode/v1"
+	default:
+		r := strings.ToLower(strings.TrimSpace(region))
+		if r == "" {
+			r = defaultRegion
+		}
+		return "https://" + r + ".maas.qwencloudapi.com/compatible-mode/v1"
+	}
 }
 
 func (a *authConfig) chatCompletionsURL() string {

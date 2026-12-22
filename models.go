@@ -471,10 +471,7 @@ func modelsFetchError(message string) error {
 	return &pluginabi.Error{Code: "models_fetch_failed", Message: message, HTTPStatus: 502}
 }
 
-func (p *modelsProvider) providerName(reqName string) string {
-	if strings.TrimSpace(reqName) != "" {
-		return reqName
-	}
+func (p *modelsProvider) providerName(string) string {
 	return providerID
 }
 
@@ -554,9 +551,7 @@ func (p *modelsProvider) ModelsForAuth(ctx context.Context, req pluginapi.AuthMo
 		filtered = append(filtered, cloneModelValue(m))
 	}
 	resp.Models = filtered
-	if strings.TrimSpace(resp.Provider) == "" {
-		resp.Provider = p.providerName(req.Plugin.Name)
-	}
+	resp.Provider = providerID
 	return resp, nil
 }
 
@@ -642,25 +637,6 @@ type csResponse struct {
 			} `json:"data"`
 		} `json:"DataV2"`
 	} `json:"data"`
-}
-
-func consoleSiteForRegion(region string) string {
-	switch region {
-	case "ap-southeast-1":
-		return "QWENCLOUD"
-	case "cn-beijing":
-		return "CN_BEIJING_QWENCLOUD"
-	case "us-east-1":
-		return "US_EAST_1_QWENCLOUD"
-	case "eu-central-1":
-		return "EU_CENTRAL_1_QWENCLOUD"
-	case "cn-hongkong":
-		return "CN_HONGKONG_QWENCLOUD"
-	case "ap-northeast-1":
-		return "AP_NORTHEAST_1_QWENCLOUD"
-	default:
-		return "QWENCLOUD"
-	}
 }
 
 func fetchTokenPlanModels(ctx context.Context, client pluginapi.HostHTTPClient, endpoint, region, edition string) ([]pluginapi.ModelInfo, error) {

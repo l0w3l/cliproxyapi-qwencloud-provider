@@ -23,8 +23,8 @@ const (
 	providerID                 = "qwencloud"
 	modelNamespace             = "qwencloud"
 	defaultRegion              = "ap-southeast-1"
-	defaultPaygBaseURL         = "https://{region}.maas.qwencloudapi.com/compatible-mode/v1"
-	defaultTokenPlanBaseURL    = "https://token-plan.maas.qwencloudapi.com/compatible-mode/v1"
+	defaultPaygBaseURL         = ""
+	defaultTokenPlanBaseURL    = "https://token-plan.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1"
 	defaultTokenPlanCatalogURL = "https://ap-southeast-1-cs-data.qwencloud.com/cli/api.json?action=IntlBroadScopeAspnGateway&product=sfm_bailian&api=zeldaHttp.dashscopeModel./zelda/api/v1/modelCenter/listTokenPlanModels"
 	defaultRefreshTTL          = 10 * time.Minute
 	defaultFetchTimeout        = 15 * time.Second
@@ -218,8 +218,10 @@ func parseConfig(raw []byte) (*config, error) {
 	}
 
 	replaceRegion := func(s string) string { return strings.ReplaceAll(s, "{region}", cfg.Region) }
-	if err := validateEndpointURL(replaceRegion(cfg.PaygBaseURL), false, false); err != nil {
-		return nil, configError("invalid payg_base_url")
+	if cfg.PaygBaseURL != "" {
+		if err := validateEndpointURL(replaceRegion(cfg.PaygBaseURL), false, false); err != nil {
+			return nil, configError("invalid payg_base_url")
+		}
 	}
 	if err := validateEndpointURL(replaceRegion(cfg.TokenPlanBaseURL), false, false); err != nil {
 		return nil, configError("invalid token_plan_base_url")
