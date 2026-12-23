@@ -3,7 +3,7 @@
 English | [Русский](README.ru.md)
 
 API-key provider plugin for QwenCloud and Alibaba Cloud Model Studio (Bailian).
-Provider, executor and model namespace: `qwencloud`. No OAuth or browser login.
+Provider and executor id: `qwen`; model namespace: `qwencloud`. No OAuth or browser login.
 
 Release/store plugin ID: `qwencloud-apikey` (the `qwencloud` ID is already used
 in the official CLIProxyAPI plugin store).
@@ -76,11 +76,11 @@ Alibaba Cloud Token Plan:
 
 ## Manual auth files
 
-Auth files still work and use `type: qwencloud`:
+Auth files use `type: qwen` (legacy `type: qwencloud` is also parsed):
 
 ```json
 {
-  "type": "qwencloud",
+  "type": "qwen",
   "auth_kind": "apikey",
   "api_key": "sk-sp-...",
   "plan_type": "auto",
@@ -156,20 +156,20 @@ the `sk-*` / `sk-sp-*` API key. This plugin therefore shows local process usage 
 
 ## Plugin store
 
-Version: `0.3.1` (tag `v0.3.1`).
+Version: `0.3.2` (tag `v0.3.2`).
 
 Release assets required by the store installer:
 
 ```text
-qwencloud-apikey_0.3.1_linux_amd64.zip
-qwencloud-apikey_0.3.1_linux_arm64.zip
+qwencloud-apikey_0.3.2_linux_amd64.zip
+qwencloud-apikey_0.3.2_linux_arm64.zip
 checksums.txt
 ```
 
 Each zip contains `qwencloud-apikey.so` at its root; `checksums.txt` uses
 `sha256sum` format. Tag `v*` triggers `.github/workflows/release.yml`.
 
-Local packaging: `./scripts/build-release.sh 0.3.1` (or with explicit targets).
+Local packaging: `./scripts/build-release.sh 0.3.2` (or with explicit targets).
 
 Custom store source (immediate):
 
@@ -182,7 +182,7 @@ plugins:
 
 Official store submission: publish the GitHub release, fork
 `router-for-me/CLIProxyAPI-Plugins-Store`, add the entry from `registry.json`
-to its `plugins` array, and open a PR with the repository URL, tag `v0.3.1`,
+to its `plugins` array, and open a PR with the repository URL, tag `v0.3.2`,
 and asset links.
 
 ## Tests

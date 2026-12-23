@@ -55,8 +55,8 @@ func parseAuthConfig(cfg *config, storage []byte, metadata map[string]any) (*aut
 
 	if v, ok, err := authString(fields, "type"); err != nil {
 		return nil, err
-	} else if ok && v != "" && !strings.EqualFold(v, providerID) {
-		return nil, authError("auth type must be qwencloud")
+	} else if ok && v != "" && !strings.EqualFold(v, providerID) && !strings.EqualFold(v, legacyProviderID) {
+		return nil, authError("auth type must be qwen or qwencloud")
 	}
 	if v, ok, err := authString(fields, "auth_kind"); err != nil {
 		return nil, err

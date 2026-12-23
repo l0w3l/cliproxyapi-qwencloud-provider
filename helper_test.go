@@ -61,7 +61,7 @@ func storageJSON(t *testing.T, fields map[string]any) []byte {
 func testAuthStorage(t *testing.T, key string, extra map[string]any) []byte {
 	t.Helper()
 	fields := map[string]any{
-		"type":      "qwencloud",
+		"type":      providerID,
 		"auth_kind": "apikey",
 		"api_key":   key,
 	}

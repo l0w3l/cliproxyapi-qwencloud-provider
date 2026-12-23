@@ -176,8 +176,11 @@ func (p *quotaProvider) ResetQuota(context.Context, pluginapi.QuotaResetRequest)
 func (p *quotaProvider) HandleUsage(_ context.Context, record pluginapi.UsageRecord) {
 	if record.Provider != "" || record.ExecutorType != "" || record.AuthType != "" {
 		matches := strings.EqualFold(record.Provider, providerID) ||
+			strings.EqualFold(record.Provider, legacyProviderID) ||
 			strings.EqualFold(record.ExecutorType, providerID) ||
-			strings.EqualFold(record.AuthType, providerID)
+			strings.EqualFold(record.ExecutorType, legacyProviderID) ||
+			strings.EqualFold(record.AuthType, providerID) ||
+			strings.EqualFold(record.AuthType, legacyProviderID)
 		if !matches {
 			return
 		}
@@ -207,7 +210,16 @@ func (p *quotaProvider) fetchLocal(_ context.Context, req pluginapi.QuotaFetchRe
 	snap := p.acct.snapshot(authID, now)
 	limits := mergeLimits(p.cfg.QuotaLimits, auth.QuotaLimits)
 
+	planName := "Pay-as-you-go"
+	if auth.Plan == planTokenPlan {
+		edition := "Personal"
+		if auth.Edition == "TEAM" {
+			edition = "Team"
+		}
+		planName = "Token Plan (" + edition + ")"
+	}
 	resp := pluginapi.QuotaFetchResponse{
+		Subscription: &pluginapi.QuotaSubscription{Plan: planName, TierName: planName},
 		Summary: []pluginapi.QuotaMetric{
 			{Key: "tracked_requests", Label: "Tracked requests", Value: float64(snap.Total.Requests)},
 			{Key: "tracked_tokens", Label: "Tracked tokens", Value: float64(snap.Total.Tokens)},

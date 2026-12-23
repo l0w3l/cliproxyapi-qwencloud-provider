@@ -102,7 +102,7 @@ func TestAuthProviderLoginFlowSaveAndParse(t *testing.T) {
 		t.Fatalf("success poll = %#v (%v)", polled, err)
 	}
 	auth := polled.Auth
-	if auth.Provider != providerID || auth.Label != "My Token Plan" || !strings.HasPrefix(auth.ID, "qwencloud-") || !strings.HasSuffix(auth.ID, ".json") {
+	if auth.Provider != providerID || auth.Label != "My Token Plan" || !strings.HasPrefix(auth.ID, "qwen-") || !strings.HasSuffix(auth.ID, ".json") {
 		t.Fatalf("auth = %#v", auth)
 	}
 	if auth.Metadata["auth_kind"] != "apikey" || auth.Metadata["plan_type"] != "token_plan" || auth.Metadata["region"] != "ap-southeast-1" {
@@ -136,6 +136,12 @@ func TestAuthProviderLoginFlowSaveAndParse(t *testing.T) {
 	parsed, err = ap.ParseAuth(context.Background(), pluginapi.AuthParseRequest{FileName: "manual.json", RawJSON: manual})
 	if err != nil || !parsed.Handled || parsed.Auth.Metadata["plan_type"] != "payg" {
 		t.Fatalf("manual parse = %#v (%v)", parsed, err)
+	}
+	// Legacy provider type is still parsed and migrated to provider id qwen.
+	legacy := storageJSON(t, map[string]any{"type": "qwencloud", "auth_kind": "apikey", "api_key": "sk-legacy-key-123456"})
+	parsed, err = ap.ParseAuth(context.Background(), pluginapi.AuthParseRequest{FileName: "qwencloud-legacy.json", RawJSON: legacy})
+	if err != nil || !parsed.Handled || parsed.Auth.Provider != providerID {
+		t.Fatalf("legacy parse = %#v (%v)", parsed, err)
 	}
 	other := []byte(`{"type":"codex","api_key":"sk-x"}`)
 	if parsed, err := ap.ParseAuth(context.Background(), pluginapi.AuthParseRequest{RawJSON: other}); err != nil || parsed.Handled {

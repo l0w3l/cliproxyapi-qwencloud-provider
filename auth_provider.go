@@ -77,7 +77,7 @@ func authDisplayLabel(ac *authConfig, key string) string {
 	if ac.Plan == planTokenPlan {
 		plan = "Token Plan"
 	}
-	return fmt.Sprintf("QwenCloud %s (%s)", plan, keyShortHash(key)[:6])
+	return fmt.Sprintf("Qwen %s (%s)", plan, keyShortHash(key)[:6])
 }
 
 func firstNonEmptyString(values ...string) string {
@@ -197,7 +197,10 @@ func (a *authProvider) ParseAuth(_ context.Context, req pluginapi.AuthParseReque
 	}
 	baseName := filepath.Base(firstNonEmptyString(req.FileName, req.Path))
 	lowerName := strings.ToLower(baseName)
-	if !strings.EqualFold(strings.TrimSpace(probe.Type), providerID) && !strings.HasPrefix(lowerName, providerID+"-") {
+	probeType := strings.TrimSpace(probe.Type)
+	typeMatches := strings.EqualFold(probeType, providerID) || strings.EqualFold(probeType, legacyProviderID)
+	nameMatches := strings.HasPrefix(lowerName, providerID+"-") || strings.HasPrefix(lowerName, legacyProviderID+"-")
+	if !typeMatches && !nameMatches {
 		return pluginapi.AuthParseResponse{}, nil
 	}
 	fields, err := decodeAuthObject(req.RawJSON)

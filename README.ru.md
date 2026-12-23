@@ -3,7 +3,7 @@
 [English](README.md) | Русский
 
 API-key плагин для QwenCloud и Alibaba Cloud Model Studio (Bailian).
-Провайдер, executor и namespace моделей: `qwencloud`. OAuth и браузерного входа нет.
+Провайдер и executor: `qwen`; namespace моделей: `qwencloud`. OAuth и браузерного входа нет.
 
 ID плагина в релизах и магазине: `qwencloud-apikey` (ID `qwencloud` уже занят).
 
@@ -74,11 +74,11 @@ Alibaba Cloud Token Plan:
 
 ## Ручные auth-файлы
 
-Auth-файлы с `type: qwencloud` по-прежнему работают:
+Auth-файлы используют `type: qwen` (старый `type: qwencloud` тоже парсится):
 
 ```json
 {
-  "type": "qwencloud",
+  "type": "qwen",
   "auth_kind": "apikey",
   "api_key": "sk-sp-...",
   "plan_type": "auto",
@@ -154,20 +154,20 @@ API-ключ `sk-*` / `sk-sp-*`. Поэтому плагин показывае�
 
 ## Магазин плагинов
 
-Версия: `0.3.1` (тег `v0.3.1`).
+Версия: `0.3.2` (тег `v0.3.2`).
 
 Ассеты GitHub Release:
 
 ```text
-qwencloud-apikey_0.3.1_linux_amd64.zip
-qwencloud-apikey_0.3.1_linux_arm64.zip
+qwencloud-apikey_0.3.2_linux_amd64.zip
+qwencloud-apikey_0.3.2_linux_arm64.zip
 checksums.txt
 ```
 
 В корне zip — `qwencloud-apikey.so`; `checksums.txt` в формате `sha256sum`.
 Workflow `.github/workflows/release.yml` запускается по тегу `v*`.
 
-Локальная упаковка: `./scripts/build-release.sh 0.3.1`.
+Локальная упаковка: `./scripts/build-release.sh 0.3.2`.
 
 Свой источник магазина (работает сразу):
 
@@ -180,7 +180,7 @@ plugins:
 
 Официальный магазин: опубликуйте GitHub release, форкните
 `router-for-me/CLIProxyAPI-Plugins-Store`, добавьте запись из `registry.json`
-в массив `plugins` и откройте PR с URL репозитория, тегом `v0.3.1` и ссылками на ассеты.
+в массив `plugins` и откройте PR с URL репозитория, тегом `v0.3.2` и ссылками на ассеты.
 
 ## Проверка
 

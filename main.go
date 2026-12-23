@@ -135,7 +135,9 @@ func (p *plugin) ModelsForAuth(ctx context.Context, req pluginapi.AuthModelReque
 
 func (p *plugin) Identifier() string { return providerID }
 
-func (p *plugin) CredentialProviders() []string { return []string{providerID} }
+func (p *plugin) CredentialProviders() []string {
+	return []string{providerID, legacyProviderID}
+}
 
 func (p *plugin) closeLogins() {
 	p.mu.RLock()

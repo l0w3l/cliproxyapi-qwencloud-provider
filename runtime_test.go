@@ -112,12 +112,12 @@ func TestRuntimeRegistrationAndStaticDispatch(t *testing.T) {
 
 	execOut := rt.Call(ctx, pluginabi.MethodExecutorIdentifier, []byte(`{}`))
 	var execEnv pluginabi.Envelope
-	if err := json.Unmarshal(execOut, &execEnv); err != nil || !execEnv.OK || !strings.Contains(string(execEnv.Result), `"identifier":"qwencloud"`) {
+	if err := json.Unmarshal(execOut, &execEnv); err != nil || !execEnv.OK || !strings.Contains(string(execEnv.Result), `"identifier":"qwen"`) {
 		t.Fatalf("executor identifier = %s", execOut)
 	}
 	quotaOut := rt.Call(ctx, pluginabi.MethodQuotaIdentifier, []byte(`{}`))
 	var quotaEnv pluginabi.Envelope
-	if err := json.Unmarshal(quotaOut, &quotaEnv); err != nil || !quotaEnv.OK || !strings.Contains(string(quotaEnv.Result), `"identifier":"qwencloud"`) {
+	if err := json.Unmarshal(quotaOut, &quotaEnv); err != nil || !quotaEnv.OK || !strings.Contains(string(quotaEnv.Result), `"identifier":"qwen"`) {
 		t.Fatalf("quota identifier = %s", quotaOut)
 	}
 	rt.Call(ctx, pluginabi.MethodPluginShutdown, []byte(`{}`))

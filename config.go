@@ -20,7 +20,8 @@ import (
 )
 
 const (
-	providerID                 = "qwencloud"
+	providerID                 = "qwen"
+	legacyProviderID           = "qwencloud"
 	modelNamespace             = "qwencloud"
 	defaultRegion              = "ap-southeast-1"
 	defaultPaygBaseURL         = ""
