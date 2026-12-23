@@ -38,11 +38,18 @@ func TestAuthProviderLoginFlowSaveAndParse(t *testing.T) {
 		t.Fatal(err)
 	}
 	page := string(pageResp.Body)
-	if pageResp.StatusCode != http.StatusOK || !strings.Contains(page, "QwenCloud / Alibaba Cloud") || strings.Contains(page, "__DEFAULT_REGION__") {
+	if pageResp.StatusCode != http.StatusOK || !strings.Contains(page, "Qwen/Alibaba Cloud") || strings.Contains(page, "__DEFAULT_REGION__") {
 		t.Fatalf("login page status=%d body=%s", pageResp.StatusCode, page)
 	}
 	if !strings.Contains(page, "No OAuth") || strings.Contains(page, "Connect account for quota") {
 		t.Fatalf("login page still advertises OAuth: %s", page)
+	}
+	logoResp, err := ap.HandleManagement(context.Background(), pluginapi.ManagementRequest{
+		Method: http.MethodGet,
+		Path:   resourceBase + "/logo.svg",
+	})
+	if err != nil || logoResp.StatusCode != http.StatusOK || !strings.Contains(logoResp.Headers.Get("Content-Type"), "image/svg+xml") || !strings.Contains(string(logoResp.Body), "<svg") {
+		t.Fatalf("logo resource status=%d headers=%v body=%s (%v)", logoResp.StatusCode, logoResp.Headers, logoResp.Body, err)
 	}
 
 	// Polling before saving must remain pending.

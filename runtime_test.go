@@ -52,7 +52,7 @@ func TestRuntimeRegistrationAndStaticDispatch(t *testing.T) {
 	if reg.SchemaVersion != pluginabi.SchemaVersion {
 		t.Fatalf("schema = %d", reg.SchemaVersion)
 	}
-	if reg.Metadata.Name == "" || reg.Metadata.Name == providerID || reg.Metadata.Author != "l0w3l" || reg.Metadata.GitHubRepository == "" {
+	if reg.Metadata.Name != "Qwen/Alibaba Cloud" || reg.Metadata.Author != "l0w3l" || reg.Metadata.GitHubRepository == "" || reg.Metadata.Logo == "" {
 		t.Fatalf("metadata = %#v", reg.Metadata)
 	}
 	if !reg.Capabilities.Auth || !reg.Capabilities.Models || !reg.Capabilities.Registrar || !reg.Capabilities.Executor || !reg.Capabilities.Quota || !reg.Capabilities.Usage || !reg.Capabilities.Mgmt {

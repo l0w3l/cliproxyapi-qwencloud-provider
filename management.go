@@ -21,10 +21,14 @@ import (
 //go:embed login.html
 var loginPageHTML string
 
+//go:embed logo.svg
+var logoAsset []byte
+
 const (
 	loginSessionTTL      = 10 * time.Minute
 	saveManagementPath   = "/qwencloud-apikey/save"
 	loginResourcePath    = "/login"
+	logoResourcePath     = "/logo.svg"
 	defaultResourceBase  = "/v0/resource/plugins/qwencloud-apikey"
 	loginPageContentType = "text/html; charset=utf-8"
 )
@@ -52,9 +56,14 @@ func (a *authProvider) RegisterManagement(_ context.Context, req pluginapi.Manag
 	return pluginapi.ManagementRegistrationResponse{
 		Resources: []pluginapi.ResourceRoute{
 			{
+				Path:        logoResourcePath,
+				Description: "Qwen/Alibaba Cloud logo",
+				Handler:     a,
+			},
+			{
 				Path:        loginResourcePath,
 				Menu:        "QwenCloud login",
-				Description: "Connect a QwenCloud / Alibaba Cloud API key",
+				Description: "Connect a Qwen/Alibaba Cloud API key",
 				Handler:     a,
 			},
 		},
@@ -150,6 +159,15 @@ func (a *authProvider) HandleManagement(_ context.Context, req pluginapi.Managem
 	method := strings.ToUpper(strings.TrimSpace(req.Method))
 	path := strings.TrimRight(strings.TrimSpace(req.Path), "/")
 	switch {
+	case method == http.MethodGet && strings.HasSuffix(path, logoResourcePath):
+		return pluginapi.ManagementResponse{
+			StatusCode: http.StatusOK,
+			Headers: http.Header{
+				"Content-Type":  []string{"image/svg+xml; charset=utf-8"},
+				"Cache-Control": []string{"public, max-age=86400"},
+			},
+			Body: logoAsset,
+		}, nil
 	case method == http.MethodGet && strings.HasSuffix(path, loginResourcePath):
 		return a.handleLoginPage(req), nil
 	case method == http.MethodPost && (strings.HasSuffix(path, saveManagementPath) || strings.HasSuffix(path, "/save")):

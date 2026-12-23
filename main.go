@@ -47,10 +47,11 @@ func makePlugin(host providerkit.Caller) (*providerkit.Runtime, error) {
 	p := &plugin{}
 	def := providerkit.Definition{
 		Metadata: pluginapi.Metadata{
-			Name:             "QwenCloud / Alibaba Cloud",
+			Name:             "Qwen/Alibaba Cloud",
 			Version:          providerVersion,
 			Author:           "l0w3l",
 			GitHubRepository: "https://github.com/l0w3l/cliproxyapi-qwencloud-provider",
+			Logo:             defaultResourceBase + logoResourcePath,
 			ConfigFields: []pluginapi.ConfigField{
 				{Name: "region", Type: pluginapi.ConfigFieldTypeString, Default: defaultRegion, Description: "Default region for auth files and API endpoints."},
 				{Name: "payg_base_url", Type: pluginapi.ConfigFieldTypeString, Default: "", Description: "Optional PAYG base URL; empty selects the official regional endpoint."},

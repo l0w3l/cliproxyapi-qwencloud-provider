@@ -157,7 +157,7 @@ func (p *quotaProvider) Identifier() string { return providerID }
 func (p *quotaProvider) DescribeQuota(context.Context, pluginapi.QuotaDescribeRequest) (pluginapi.QuotaDescribeResponse, error) {
 	return pluginapi.QuotaDescribeResponse{
 		SupportedProviders: []string{providerID},
-		DisplayName:        "QwenCloud (local usage)",
+		DisplayName:        "Qwen/Alibaba Cloud (local usage)",
 		SupportsReset:      false,
 	}, nil
 }
@@ -209,8 +209,8 @@ func (p *quotaProvider) fetchLocal(_ context.Context, req pluginapi.QuotaFetchRe
 
 	resp := pluginapi.QuotaFetchResponse{
 		Summary: []pluginapi.QuotaMetric{
-			{Key: "tracked_requests", Label: "Tracked requests", Value: float64(snap.Total.Requests), Unit: "requests"},
-			{Key: "tracked_tokens", Label: "Tracked tokens", Value: float64(snap.Total.Tokens), Unit: "tokens"},
+			{Key: "tracked_requests", Label: "Tracked requests", Value: float64(snap.Total.Requests)},
+			{Key: "tracked_tokens", Label: "Tracked tokens", Value: float64(snap.Total.Tokens)},
 		},
 	}
 

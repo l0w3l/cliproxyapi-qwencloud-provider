@@ -3,64 +3,234 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Connect QwenCloud / Alibaba Cloud — CLIProxyAPI</title>
+<title>Connect Qwen/Alibaba Cloud — CLIProxyAPI</title>
 <style>
   :root {
-    --bg: #0f1117;
-    --card: #171a23;
-    --border: #262b38;
-    --text: #e6e9f2;
-    --muted: #8f98ad;
-    --accent: #4f6dff;
-    --ok: #22c55e;
-    --warn: #f59e0b;
-    --err: #ef4444;
+    --purple: #7c5cff;
+    --purple-soft: #a48fff;
+    --orange: #ff6b00;
+    --orange-soft: #ff9a4d;
+    --bg: #0b0a13;
+    --card: #14121f;
+    --card-2: #1b172b;
+    --border: rgba(164, 143, 255, 0.22);
+    --border-strong: rgba(164, 143, 255, 0.42);
+    --text: #f3f0ff;
+    --muted: #a8a2c2;
+    --faint: #7c7698;
+    --ok: #3ddc97;
+    --warn: #ffb020;
+    --err: #ff5c7a;
   }
   @media (prefers-color-scheme: light) {
-    :root { --bg: #f4f6fb; --card: #fff; --border: #dde2ee; --text: #141824; --muted: #5a647a; }
+    :root {
+      --bg: #f5f2ff;
+      --card: #ffffff;
+      --card-2: #f7f4ff;
+      --border: rgba(124, 92, 255, 0.22);
+      --border-strong: rgba(124, 92, 255, 0.42);
+      --text: #1c1730;
+      --muted: #5e5778;
+      --faint: #817a9c;
+      --ok: #108a5b;
+      --warn: #a86500;
+      --err: #c2264a;
+    }
   }
   * { box-sizing: border-box; }
   body {
-    margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;
-    background: var(--bg); color: var(--text); padding: 20px;
+    margin: 0;
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background:
+      radial-gradient(700px 420px at 12% 0%, rgba(124, 92, 255, 0.22), transparent 65%),
+      radial-gradient(620px 420px at 100% 100%, rgba(255, 107, 0, 0.16), transparent 62%),
+      var(--bg);
+    color: var(--text);
+    padding: 24px 16px;
     font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   }
-  .card { width: 100%; max-width: 520px; background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 24px; }
-  h1 { margin: 0; font-size: 18px; }
-  .sub { margin: 4px 0 18px; color: var(--muted); font-size: 13px; }
-  .section { border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; margin-bottom: 14px; }
-  .step-title { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin-bottom: 8px; }
-  label { display: block; font-size: 13px; margin: 10px 0 4px; font-weight: 500; }
-  input, select {
-    width: 100%; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--border);
-    background: var(--bg); color: var(--text); font: inherit; outline: none;
+  .card {
+    position: relative;
+    width: 100%;
+    max-width: 560px;
+    background: linear-gradient(180deg, color-mix(in srgb, var(--card) 96%, var(--purple) 4%), var(--card));
+    border: 1px solid var(--border);
+    border-radius: 22px;
+    padding: 26px;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35), 0 0 0 1px rgba(255, 255, 255, 0.02) inset;
+    overflow: hidden;
   }
-  input:focus, select:focus { border-color: var(--accent); }
+  .card::before {
+    content: "";
+    position: absolute;
+    inset: 0 0 auto 0;
+    height: 3px;
+    background: linear-gradient(90deg, var(--purple), #b07cff 42%, var(--orange) 100%);
+  }
+  .hero {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    margin-bottom: 18px;
+  }
+  .logo-wrap {
+    flex-shrink: 0;
+    width: 64px;
+    height: 64px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 18px;
+    background: linear-gradient(145deg, rgba(124, 92, 255, 0.16), rgba(255, 107, 0, 0.12));
+    border: 1px solid var(--border);
+    box-shadow: 0 10px 30px rgba(124, 92, 255, 0.18);
+  }
+  .logo-wrap img { width: 48px; height: 36px; display: block; }
+  h1 { margin: 0; font-size: 21px; letter-spacing: -0.01em; }
+  .sub { margin: 4px 0 0; color: var(--muted); font-size: 13px; }
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 8px;
+    padding: 3px 9px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    color: var(--purple-soft);
+    background: rgba(124, 92, 255, 0.12);
+    border: 1px solid rgba(124, 92, 255, 0.28);
+  }
+  .pill::before {
+    content: "";
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--orange);
+    box-shadow: 0 0 8px var(--orange-soft);
+  }
+  .section {
+    background: color-mix(in srgb, var(--card-2) 78%, transparent);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 16px;
+    margin-bottom: 14px;
+  }
+  .section-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--faint);
+    margin-bottom: 10px;
+  }
+  .section-title::after {
+    content: "";
+    flex: 1;
+    height: 1px;
+    background: linear-gradient(90deg, var(--border), transparent);
+  }
+  label { display: block; font-size: 12.5px; margin: 10px 0 5px; font-weight: 600; color: var(--muted); }
+  input, select {
+    width: 100%;
+    padding: 11px 12px;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background: color-mix(in srgb, var(--card) 76%, black 8%);
+    color: var(--text);
+    font: inherit;
+    outline: none;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  }
+  input::placeholder { color: var(--faint); }
+  input:focus, select:focus {
+    border-color: var(--purple);
+    box-shadow: 0 0 0 3px rgba(124, 92, 255, 0.16);
+  }
   .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-  .badge { display: inline-block; font-size: 11px; font-weight: 600; padding: 3px 8px; border-radius: 999px; margin-top: 8px; border: 1px solid var(--border); color: var(--muted); word-break: break-all; }
-  .badge.ok { border-color: var(--ok); color: var(--ok); }
-  .badge.warn { border-color: var(--warn); color: var(--warn); }
+  .badge {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 11.5px;
+    font-weight: 600;
+    padding: 6px 9px;
+    border-radius: 10px;
+    margin-top: 9px;
+    border: 1px solid var(--border);
+    color: var(--muted);
+    background: rgba(255, 255, 255, 0.02);
+    word-break: break-all;
+  }
+  .badge.ok {
+    color: var(--text);
+    border-color: rgba(124, 92, 255, 0.38);
+    background: linear-gradient(90deg, rgba(124, 92, 255, 0.16), rgba(255, 107, 0, 0.10));
+  }
+  .badge.warn { color: var(--warn); border-color: rgba(255, 176, 32, 0.4); background: rgba(255, 176, 32, 0.08); }
   .hint { font-size: 12px; color: var(--muted); margin-top: 6px; }
   details { margin-top: 10px; }
-  summary { cursor: pointer; font-size: 12px; color: var(--muted); }
-  button { width: 100%; padding: 11px 14px; border-radius: 9px; border: none; font: 600 14px/1 inherit; cursor: pointer; }
-  button:disabled { opacity: .55; cursor: not-allowed; }
-  .btn-primary { background: var(--accent); color: #fff; margin-top: 4px; }
-  .status { margin-top: 10px; padding: 10px 12px; border-radius: 8px; font-size: 13px; display: none; word-break: break-word; border: 1px solid var(--border); }
+  summary { cursor: pointer; font-size: 12px; color: var(--purple-soft); user-select: none; }
+  button {
+    width: 100%;
+    padding: 12px 16px;
+    border-radius: 11px;
+    border: none;
+    font: 700 14px/1 inherit;
+    cursor: pointer;
+    transition: transform 0.12s ease, filter 0.15s ease, opacity 0.15s ease;
+  }
+  button:disabled { opacity: 0.55; cursor: not-allowed; }
+  .btn-primary {
+    margin-top: 4px;
+    color: #fff;
+    background: linear-gradient(120deg, var(--purple), #9b5cff 46%, var(--orange));
+    box-shadow: 0 10px 26px rgba(124, 92, 255, 0.28);
+  }
+  .btn-primary:hover:not(:disabled) { filter: brightness(1.08); transform: translateY(-1px); }
+  .status {
+    margin-top: 12px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    font-size: 13px;
+    display: none;
+    word-break: break-word;
+    border: 1px solid var(--border);
+    background: rgba(255, 255, 255, 0.03);
+  }
   .status.show { display: block; }
-  .status.err { color: var(--err); border-color: var(--err); }
-  .status.ok { color: var(--ok); border-color: var(--ok); }
-  .status.warn { color: var(--warn); border-color: var(--warn); }
+  .status.err { color: var(--err); border-color: var(--err); background: rgba(255, 92, 122, 0.08); }
+  .status.ok { color: var(--ok); border-color: var(--ok); background: rgba(61, 220, 151, 0.08); }
+  .status.warn { color: var(--warn); border-color: var(--warn); background: rgba(255, 176, 32, 0.08); }
+  .foot { margin: 14px 0 0; text-align: center; font-size: 11.5px; color: var(--faint); }
+  .foot b { color: var(--purple-soft); font-weight: 600; }
+  @media (max-width: 480px) {
+    .card { padding: 20px; border-radius: 18px; }
+    .row { grid-template-columns: 1fr; }
+  }
 </style>
 </head>
 <body data-default-region="__DEFAULT_REGION__">
-  <div class="card">
-    <h1>QwenCloud / Alibaba Cloud</h1>
-    <p class="sub">Connect a Token Plan or PAYG API key. No OAuth: one API key only.</p>
+  <main class="card">
+    <div class="hero">
+      <div class="logo-wrap"><img src="logo.svg" alt="Qwen/Alibaba Cloud" /></div>
+      <div>
+        <h1>Qwen/Alibaba Cloud</h1>
+        <p class="sub">Connect a Token Plan or PAYG API key</p>
+        <span class="pill">API key only · No OAuth</span>
+      </div>
+    </div>
 
     <form id="loginForm">
-      <div class="section">
-        <div class="step-title">API Key</div>
+      <section class="section">
+        <div class="section-title">Credentials</div>
         <label for="apiKey">API Key</label>
         <input id="apiKey" type="password" placeholder="sk-sp-... (Token Plan) or sk-... (PAYG)" autocomplete="off" required />
         <div id="planBadge" class="badge">Waiting for API key</div>
@@ -68,7 +238,10 @@
           Create a key in QwenCloud or Alibaba Cloud Model Studio console.
           The official endpoint is selected automatically from the key prefix and region.
         </div>
+      </section>
 
+      <section class="section">
+        <div class="section-title">Routing</div>
         <div class="row">
           <div>
             <label for="region">Region</label>
@@ -110,22 +283,23 @@
           <input id="baseUrl" type="url" placeholder="https://token-plan.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1" />
           <div class="hint">Leave empty to use the official QwenCloud / Alibaba Cloud endpoint.</div>
         </details>
-      </div>
+      </section>
 
-      <div class="section" id="mgmtSection" style="display:none">
-        <div class="step-title">Management key</div>
+      <section class="section" id="mgmtSection" style="display:none">
+        <div class="section-title">Management key</div>
         <div class="hint" style="margin-top:0">
           CLIProxyAPI stores the management key in this browser only when "Remember password" was enabled at login.
           Enter it here to save the credential, or re-login with Remember password enabled.
         </div>
         <label for="mgmtKey">Management key</label>
         <input id="mgmtKey" type="password" placeholder="CLIProxyAPI management key" autocomplete="off" />
-      </div>
+      </section>
 
-      <button type="submit" id="saveBtn" class="btn-primary">Save &amp; Finish</button>
+      <button type="submit" id="saveBtn" class="btn-primary">Save &amp; Connect</button>
       <div id="formStatus" class="status"></div>
     </form>
-  </div>
+    <p class="foot">Served by <b>CLIProxyAPI</b> · credentials are stored in your auth-dir</p>
+  </main>
 
 <script>
 (() => {
@@ -260,8 +434,9 @@
         saveBtn.disabled = false;
         return;
       }
-      setStatus("ok", "Saved (" + (data.label || "QwenCloud") + "). Return to CLIProxyAPI; the login panel will finish automatically.");
-      saveBtn.textContent = "Saved ✓";
+      setStatus("ok", "Connected (" + (data.label || "Qwen/Alibaba Cloud") + "). Returning to CLIProxyAPI...");
+      saveBtn.textContent = "Connected ✓";
+      setTimeout(() => { window.location.replace("/management.html"); }, 900);
     } catch (err) {
       setStatus("err", "Save failed");
       saveBtn.disabled = false;
