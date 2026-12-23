@@ -190,6 +190,20 @@ func TestReasoningNormalizationCases(t *testing.T) {
 			wantEffort: strPtr("max"),
 		},
 		{
+			name:       "deepseek v4.1 flash 1214 keeps max",
+			model:      "deepseek-v4.1-flash-1214",
+			payload:    `{"model":"deepseek-v4.1-flash-1214","reasoning_effort":"max"}`,
+			wantEffort: strPtr("max"),
+			wantEnable: boolPtr(true),
+		},
+		{
+			name:       "deepseek v4.1 flash max maps from low",
+			model:      "deepseek-v4.1-flash",
+			payload:    `{"model":"deepseek-v4.1-flash","reasoning_effort":"low"}`,
+			wantEffort: strPtr("low"),
+			wantEnable: boolPtr(true),
+		},
+		{
 			name:       "explicit disable wins over effort",
 			model:      "qwen3.8-max",
 			payload:    `{"model":"qwen3.8-max","reasoning_effort":"high","enable_thinking":false}`,

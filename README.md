@@ -161,7 +161,7 @@ One leading `qwencloud/` prefix is removed before the upstream request.
 - `reasoning_effort` and `thinking_budget` are mutually exclusive; `enable_thinking` is set consistently.
 - `effort: none` disables thinking, except on thinking-only models where explicit disable is stripped.
 - Explicit request `enable_thinking:false` wins over defaults and effort; explicit effort/budget wins over a default `enable_thinking:false`.
-- Effort aliases: `qwen4-max` → `low`/`high`/`xhigh`; `qwen3.8-max` → `low`/`medium`/`xhigh`; `glm-5.4` → `low`/`high`/`max`.
+- Reasoning levels follow the official QwenCloud Codex catalog, including `max`: `qwen4-max` → `low`/`high`/`xhigh`; `qwen3.8-max` → `low`/`medium`/`xhigh`; `glm-5.4` → `low`/`high`/`max`; `deepseek-v4.1-flash-1214` and `deepseek-v4-pro` → `high`/`max`; `deepseek-v4.1-flash` → `low`/`high`/`max`; `glm-5.3`/`glm-5.2`/`qwen3.7-max` → `low`/`medium`/`high`/`xhigh`.
 - Streaming requests get `stream_options.include_usage:true` when missing.
 - Response `model` is rewritten to `qwencloud/<model>`; `reasoning_content` and SSE framing are preserved.
 
@@ -184,20 +184,20 @@ One leading `qwencloud/` prefix is removed before the upstream request.
 
 ## Plugin store
 
-Version: `0.5.1` (tag `v0.5.1`).
+Version: `0.5.2` (tag `v0.5.2`).
 
 Release assets required by the store installer:
 
 ```text
-qwencloud-apikey_0.5.1_linux_amd64.zip
-qwencloud-apikey_0.5.1_linux_arm64.zip
+qwencloud-apikey_0.5.2_linux_amd64.zip
+qwencloud-apikey_0.5.2_linux_arm64.zip
 checksums.txt
 ```
 
 Each zip contains `qwencloud-apikey.so` at its root; `checksums.txt` uses
 `sha256sum` format. Tag `v*` triggers `.github/workflows/release.yml`.
 
-Local packaging: `./scripts/build-release.sh 0.5.1` (or with explicit targets).
+Local packaging: `./scripts/build-release.sh 0.5.2` (or with explicit targets).
 
 Custom store source (immediate):
 
@@ -210,7 +210,7 @@ plugins:
 
 Official store submission: publish the GitHub release, fork
 `router-for-me/CLIProxyAPI-Plugins-Store`, add the entry from `registry.json`
-to its `plugins` array, and open a PR with the repository URL, tag `v0.5.1`,
+to its `plugins` array, and open a PR with the repository URL, tag `v0.5.2`,
 and asset links.
 
 ## Tests

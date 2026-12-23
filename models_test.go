@@ -359,3 +359,41 @@ func itoa(n int) string {
 	b, _ := json.Marshal(n)
 	return string(b)
 }
+
+func TestReasoningLevelsMatchOfficialCatalog(t *testing.T) {
+	cases := map[string][]string{
+		"auto":                     {"low", "medium", "high", "xhigh"},
+		"qwen4-max":                {"low", "high", "xhigh"},
+		"qwen4-35b-a3b":            {"low", "high", "xhigh"},
+		"qwen3.8-max":              {"low", "medium", "xhigh"},
+		"qwen3.8-flash":            {"low", "medium", "xhigh"},
+		"qwen3.7-max":              {"low", "medium", "high", "xhigh"},
+		"qwen3.7-plus":             {"low", "medium", "high", "xhigh"},
+		"qwen3.6-flash":            {"low", "medium", "high", "xhigh"},
+		"qwen3.6-plus":             {"low", "medium", "high", "xhigh"},
+		"glm-5.4":                  {"low", "high", "max"},
+		"glm-5.3":                  {"low", "medium", "high", "xhigh"},
+		"glm-5.2":                  {"low", "medium", "high", "xhigh"},
+		"glm-5.1":                  {"low", "medium", "high", "xhigh"},
+		"deepseek-v4.1-flash":      {"low", "high", "max"},
+		"deepseek-v4.1-flash-1017": {"high", "max"},
+		"deepseek-v4.1-flash-1214": {"high", "max"},
+		"deepseek-v4-pro":          {"high", "max"},
+		"deepseek-v4-pro-0813":     {"low", "high", "max"},
+		"deepseek-v4-flash-0731":   {"low", "high", "max"},
+		"kimi-k2.7-code":           {"low", "medium", "high", "xhigh"},
+		"MiniMax-M2.5":             {"low", "medium", "high", "xhigh"},
+	}
+	for id, want := range cases {
+		got := levelsForModel(id)
+		if strings.Join(got, ",") != strings.Join(want, ",") {
+			t.Errorf("levelsForModel(%q) = %v, want %v", id, got, want)
+		}
+	}
+	if ts := thinkingForModel("deepseek-v4.1-flash-1214"); ts == nil || strings.Join(ts.Levels, ",") != "high,max" {
+		t.Fatalf("deepseek thinking support = %#v", ts)
+	}
+	if info := staticModelInfo("deepseek-v4.1-flash-1214"); info.ContextLength != 1000000 || info.Thinking == nil {
+		t.Fatalf("deepseek model info = %#v", info)
+	}
+}

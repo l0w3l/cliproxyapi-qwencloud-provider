@@ -194,13 +194,43 @@ func supportsThinkingModel(id string) bool {
 }
 
 func levelsForModel(id string) []string {
-	l := strings.ToLower(id)
-	switch {
-	case strings.HasPrefix(l, "qwen4-max"):
+	l := strings.ToLower(strings.TrimSpace(id))
+	switch l {
+	case "auto", "qwen3.7-max", "qwen3.7-plus", "qwen3.6-flash", "qwen3.6-plus",
+		"glm-5.3", "glm-5.2", "glm-5.1", "glm-5",
+		"kimi-k2.7-code", "kimi-k2.6", "kimi-k2.5", "minimax-m2.5":
+		return []string{"low", "medium", "high", "xhigh"}
+	case "qwen3.7-max-preview", "qwen3.7-max-2026-05-17", "qwen3.7-max-2026-05-20", "qwen3.7-max-2026-06-08",
+		"qwen3.7-plus-2026-05-26", "qwen3.6-flash-2026-04-16", "qwen3.6-plus-2026-04-02",
+		"qwen3.7-flash", "qwen3.7-flash-2026-07-15":
+		return []string{"low", "medium", "high", "xhigh"}
+	case "qwen4-max", "qwen4-35b-a3b":
 		return []string{"low", "high", "xhigh"}
-	case strings.HasPrefix(l, "qwen3.8-max"):
+	case "qwen3.8-max", "qwen3.8-max-0902", "qwen3.8-flash":
 		return []string{"low", "medium", "xhigh"}
-	case strings.HasPrefix(l, "glm-5.4"):
+	case "glm-5.4":
+		return []string{"low", "high", "max"}
+	case "deepseek-v4.1-flash":
+		return []string{"low", "high", "max"}
+	case "deepseek-v4.1-flash-1017", "deepseek-v4.1-flash-1214", "deepseek-v4-pro":
+		return []string{"high", "max"}
+	case "deepseek-v4-pro-0813", "deepseek-v4-flash-0731":
+		return []string{"low", "high", "max"}
+	}
+	switch {
+	case strings.HasPrefix(l, "qwen4-"):
+		return []string{"low", "high", "xhigh"}
+	case strings.HasPrefix(l, "qwen3.8-max"), strings.HasPrefix(l, "qwen3.8-flash"):
+		return []string{"low", "medium", "xhigh"}
+	case strings.HasPrefix(l, "qwen3.7-"), strings.HasPrefix(l, "qwen3.6-"):
+		return []string{"low", "medium", "high", "xhigh"}
+	case strings.HasPrefix(l, "glm-5"):
+		return []string{"low", "medium", "high", "xhigh"}
+	case strings.HasPrefix(l, "kimi-k2"), l == "minimax-m2.5":
+		return []string{"low", "medium", "high", "xhigh"}
+	case l == "deepseek-v4.1-flash-1017", l == "deepseek-v4.1-flash-1214", l == "deepseek-v4-pro":
+		return []string{"high", "max"}
+	case strings.HasPrefix(l, "deepseek-v4"), strings.HasPrefix(l, "deepseek-v3"):
 		return []string{"low", "high", "max"}
 	default:
 		return []string{"low", "medium", "high"}
@@ -270,18 +300,26 @@ func modelLimitsForID(id string) (contextLength, maxCompletion int64) {
 	switch strings.ToLower(id) {
 	case "qwen4-max":
 		return 1000000, 262144
+	case "qwen4-35b-a3b":
+		return 983616, 0
 	case "auto":
 		return 1000000, 393216
 	case "qwen3.8-max", "qwen3.8-max-0902", "qwen3.8-flash":
-		return 1000000, 131072
-	case "qwen3.7-max", "qwen3.7-max-2026-05-17", "qwen3.7-max-2026-05-20", "qwen3.7-max-2026-06-08", "qwen3.7-max-preview", "qwen3.7-plus", "qwen3.7-plus-2026-05-26":
+		return 983616, 131072
+	case "qwen3.7-max", "qwen3.7-max-2026-05-17", "qwen3.7-max-2026-05-20", "qwen3.7-max-2026-06-08", "qwen3.7-max-preview", "qwen3.7-plus", "qwen3.7-plus-2026-05-26", "qwen3.6-plus", "qwen3.6-plus-2026-04-02", "qwen3.6-flash", "qwen3.6-flash-2026-04-16":
 		return 1000000, 65536
 	case "deepseek-v4.1-flash", "deepseek-v4.1-flash-1017", "deepseek-v4.1-flash-1214", "deepseek-v4-pro", "deepseek-v4-pro-0813", "deepseek-v4-flash-0731":
 		return 1000000, 65536
 	case "glm-5.4":
 		return 1048576, 131072
 	case "glm-5.3", "glm-5.2":
+		return 1000000, 16384
+	case "glm-5.1", "glm-5":
 		return 202752, 16384
+	case "kimi-k2.7-code", "kimi-k2.6", "kimi-k2.5":
+		return 262144, 0
+	case "minimax-m2.5":
+		return 204800, 0
 	case "qwen-vl-ocr", "qwen-vl-ocr-2025-11-20":
 		return 38192, 8192
 	default:
