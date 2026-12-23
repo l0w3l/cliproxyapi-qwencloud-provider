@@ -1,11 +1,27 @@
 # QwenCloud / Alibaba Cloud Provider для CLIProxyAPI v8
 
+[![Release](https://img.shields.io/github/v/release/l0w3l/cliproxyapi-qwencloud-provider?style=flat-square&color=7c5cff)](https://github.com/l0w3l/cliproxyapi-qwencloud-provider/releases)
+[![Release workflow](https://img.shields.io/github/actions/workflow/status/l0w3l/cliproxyapi-qwencloud-provider/release.yml?style=flat-square&label=release)](https://github.com/l0w3l/cliproxyapi-qwencloud-provider/actions/workflows/release.yml)
+[![Stars](https://img.shields.io/github/stars/l0w3l/cliproxyapi-qwencloud-provider?style=flat-square&color=ff6b00)](https://github.com/l0w3l/cliproxyapi-qwencloud-provider/stargazers)
+[![Issues](https://img.shields.io/github/issues/l0w3l/cliproxyapi-qwencloud-provider?style=flat-square)](https://github.com/l0w3l/cliproxyapi-qwencloud-provider/issues)
+[![Go Version](https://img.shields.io/github/go-mod/go-version/l0w3l/cliproxyapi-qwencloud-provider?style=flat-square)](https://github.com/l0w3l/cliproxyapi-qwencloud-provider/blob/main/go.mod)
+[![CLIProxyAPI v8](https://img.shields.io/badge/CLIProxyAPI-v8-7c5cff?style=flat-square)](https://github.com/router-for-me/CLIProxyAPI)
+[![License](https://img.shields.io/github/license/l0w3l/cliproxyapi-qwencloud-provider?style=flat-square)](LICENSE)
+
 [English](README.md) | Русский
 
 API-key плагин для QwenCloud и Alibaba Cloud Model Studio (Bailian).
 Провайдер и executor: `qwen`; namespace моделей: `qwencloud`. Инференс по API-ключу; OAuth аккаунта опционален для официальных лимитов Token Plan.
 
 ID плагина в релизах и магазине: `qwencloud-apikey` (ID `qwencloud` уже занят).
+
+## Скриншоты
+
+| Поставщики AI · OAuth вход | Форма подключения |
+| --- | --- |
+| <img src="docs/screenshots/oauth-login-ru.jpg" alt="Поставщики AI OAuth вход"> | <img src="docs/screenshots/login-form-ru.jpg" alt="Форма подключения"> |
+
+<img src="docs/screenshots/auth-files-quota-ru.jpg" width="700" alt="Auth Files и официальная квота Token Plan">
 
 ## Возможности
 

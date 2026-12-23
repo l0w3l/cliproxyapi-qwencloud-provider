@@ -15,7 +15,8 @@
         "Alibaba Cloud",
         "API Key"
       ],
-      "logo": "https://raw.githubusercontent.com/l0w3l/cliproxyapi-qwencloud-provider/main/logo.svg"
+      "logo": "https://raw.githubusercontent.com/l0w3l/cliproxyapi-qwencloud-provider/main/logo.svg",
+      "license": "MIT"
     }
   ]
 }
