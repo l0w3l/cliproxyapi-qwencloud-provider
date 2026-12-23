@@ -29,6 +29,8 @@ const (
 	saveManagementPath   = "/qwencloud-apikey/save"
 	oauthStartPath       = "/qwencloud-apikey/oauth/start"
 	oauthPollPath        = "/qwencloud-apikey/oauth/poll"
+	aliyunStartPath      = "/qwencloud-apikey/oauth/alibaba/start"
+	aliyunCompletePath   = "/qwencloud-apikey/oauth/alibaba/complete"
 	loginResourcePath    = "/login"
 	logoResourcePath     = "/logo.svg"
 	defaultResourceBase  = "/v0/resource/plugins/qwencloud-apikey"
@@ -41,16 +43,20 @@ type loginSession struct {
 	createdAt time.Time
 	expiresAt time.Time
 
-	// Optional QwenCloud account OAuth (device flow) for official Token Plan limits.
-	clientID      string
-	deviceToken   string
-	codeVerifier  string
-	oauthRegion   string
-	oauthToken    string
-	oauthRefresh  string
-	oauthExpires  string
-	oauthUser     controlUser
-	oauthComplete bool
+	// Optional account OAuth for official Token Plan limits (QwenCloud device flow or Alibaba Cloud PKCE).
+	clientID       string
+	deviceToken    string
+	codeVerifier   string
+	aliyunState    string
+	aliyunVerifier string
+	oauthProvider  string
+	oauthSite      string
+	oauthRegion    string
+	oauthToken     string
+	oauthRefresh   string
+	oauthExpires   string
+	oauthUser      controlUser
+	oauthComplete  bool
 
 	done     bool
 	authData pluginapi.AuthData
@@ -98,6 +104,18 @@ func (a *authProvider) RegisterManagement(_ context.Context, req pluginapi.Manag
 				Method:      http.MethodPost,
 				Path:        oauthPollPath,
 				Description: "Poll QwenCloud account OAuth for official Token Plan limits",
+				Handler:     a,
+			},
+			{
+				Method:      http.MethodPost,
+				Path:        aliyunStartPath,
+				Description: "Start Alibaba Cloud OAuth for official Token Plan limits",
+				Handler:     a,
+			},
+			{
+				Method:      http.MethodPost,
+				Path:        aliyunCompletePath,
+				Description: "Complete Alibaba Cloud OAuth with the callback URL",
 				Handler:     a,
 			},
 		},
@@ -202,6 +220,10 @@ func (a *authProvider) HandleManagement(_ context.Context, req pluginapi.Managem
 		return a.handleOAuthStart(req), nil
 	case method == http.MethodPost && strings.HasSuffix(path, oauthPollPath):
 		return a.handleOAuthPoll(req), nil
+	case method == http.MethodPost && strings.HasSuffix(path, aliyunStartPath):
+		return a.handleAliyunStart(req), nil
+	case method == http.MethodPost && strings.HasSuffix(path, aliyunCompletePath):
+		return a.handleAliyunComplete(req), nil
 	default:
 		return managementJSON(http.StatusNotFound, map[string]string{"error": "route not found"}), nil
 	}
@@ -349,6 +371,12 @@ func (a *authProvider) handleSaveLogin(req pluginapi.ManagementRequest) pluginap
 		fields["oauth_refresh_token"] = sess.oauthRefresh
 		fields["oauth_expires_at"] = sess.oauthExpires
 		fields["oauth_client_id"] = sess.clientID
+		provider := sess.oauthProvider
+		if provider == "" {
+			provider = "qwencloud"
+		}
+		fields["oauth_provider"] = provider
+		fields["oauth_site"] = normalizeAliyunSite(sess.oauthSite, sess.oauthRegion)
 	}
 	if sess.oauthUser.Email != "" {
 		fields["email"] = sess.oauthUser.Email
@@ -408,6 +436,13 @@ func (a *authProvider) controlClient(region string) *controlClient {
 	return newControlClient(region)
 }
 
+func (a *authProvider) aliyunClient(site, region string) *aliyunClient {
+	if a.aliyunClientFor != nil {
+		return a.aliyunClientFor(site, region)
+	}
+	return newAliyunClient(site, region)
+}
+
 type loginStateRequest struct {
 	State  string `json:"state"`
 	Region string `json:"region"`
@@ -458,6 +493,10 @@ func (a *authProvider) handleOAuthStart(req pluginapi.ManagementRequest) plugina
 	sess.clientID = init.ClientID
 	sess.deviceToken = init.Token
 	sess.codeVerifier = init.CodeVerifier
+	sess.aliyunState = ""
+	sess.aliyunVerifier = ""
+	sess.oauthProvider = "qwencloud"
+	sess.oauthSite = "international"
 	sess.oauthRegion = in.Region
 	sess.oauthComplete = false
 	sess.oauthToken = ""
@@ -532,6 +571,118 @@ func (a *authProvider) handleOAuthPoll(req pluginapi.ManagementRequest) pluginap
 		})
 	}
 	return managementJSON(http.StatusOK, map[string]any{"status": status})
+}
+
+type aliyunStartInput struct {
+	State  string `json:"state"`
+	Region string `json:"region"`
+	Site   string `json:"site"`
+}
+
+type aliyunCompleteInput struct {
+	State       string `json:"state"`
+	Region      string `json:"region"`
+	Site        string `json:"site"`
+	CallbackURL string `json:"callback_url"`
+}
+
+func (a *authProvider) handleAliyunStart(req pluginapi.ManagementRequest) pluginapi.ManagementResponse {
+	sess, base, errResp, ok := a.resolveRequestSession(req.Body, req.Query.Get("state"))
+	if !ok {
+		return errResp
+	}
+	var in aliyunStartInput
+	if len(req.Body) > 0 {
+		if err := json.Unmarshal(req.Body, &in); err != nil {
+			return managementJSON(http.StatusBadRequest, map[string]string{"error": "invalid request"})
+		}
+	}
+	site := normalizeAliyunSite(in.Site, base.Region)
+	region := aliyunConsoleRegion(base.Region, site)
+	client := a.aliyunClient(site, region)
+	authURL, state, verifier, err := client.StartAuth()
+	if err != nil {
+		return managementJSON(http.StatusBadGateway, map[string]string{"error": "Could not start Alibaba Cloud login. Try again."})
+	}
+	sess.mu.Lock()
+	sess.aliyunState = state
+	sess.aliyunVerifier = verifier
+	sess.oauthProvider = "alibaba"
+	sess.oauthSite = site
+	sess.oauthRegion = region
+	sess.clientID = client.ClientID
+	sess.deviceToken = ""
+	sess.codeVerifier = ""
+	sess.oauthComplete = false
+	sess.oauthToken = ""
+	sess.oauthRefresh = ""
+	sess.oauthExpires = ""
+	sess.oauthUser = controlUser{}
+	sess.mu.Unlock()
+	return managementJSON(http.StatusOK, map[string]any{
+		"authorization_url": authURL,
+		"redirect_uri":      aliyunOAuthRedirectURI,
+		"site":              site,
+		"region":            region,
+	})
+}
+
+func (a *authProvider) handleAliyunComplete(req pluginapi.ManagementRequest) pluginapi.ManagementResponse {
+	sess, base, errResp, ok := a.resolveRequestSession(req.Body, req.Query.Get("state"))
+	if !ok {
+		return errResp
+	}
+	var in aliyunCompleteInput
+	if err := json.Unmarshal(req.Body, &in); err != nil {
+		return managementJSON(http.StatusBadRequest, map[string]string{"error": "invalid request"})
+	}
+	sess.mu.Lock()
+	expectedState := sess.aliyunState
+	verifier := sess.aliyunVerifier
+	provider := sess.oauthProvider
+	site := sess.oauthSite
+	region := sess.oauthRegion
+	sess.mu.Unlock()
+	if expectedState == "" || verifier == "" || provider != "alibaba" {
+		return managementJSON(http.StatusBadRequest, map[string]string{"error": "Alibaba Cloud login was not started. Reload the form and try again."})
+	}
+	if strings.TrimSpace(in.CallbackURL) == "" {
+		return managementJSON(http.StatusBadRequest, map[string]string{"error": "Paste the full callback URL from the browser address bar."})
+	}
+	code, err := parseAliyunCallback(in.CallbackURL, expectedState)
+	if err != nil {
+		return managementJSON(http.StatusBadRequest, map[string]string{"error": "Invalid callback URL: " + err.Error()})
+	}
+	if site == "" {
+		site = normalizeAliyunSite(in.Site, base.Region)
+	}
+	if region == "" {
+		region = aliyunConsoleRegion(base.Region, site)
+	}
+	client := a.aliyunClient(site, region)
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	tokens, err := client.ExchangeCode(ctx, code, verifier)
+	if err != nil {
+		return managementJSON(http.StatusBadGateway, map[string]string{"error": "Alibaba Cloud OAuth code exchange failed. Start the login again."})
+	}
+	sess.mu.Lock()
+	sess.oauthToken = tokens.AccessToken
+	sess.oauthRefresh = tokens.RefreshToken
+	sess.oauthExpires = tokens.ExpiresAt.UTC().Format(time.RFC3339)
+	sess.oauthProvider = "alibaba"
+	sess.oauthSite = site
+	sess.oauthRegion = region
+	sess.clientID = client.ClientID
+	sess.oauthComplete = true
+	sess.aliyunState = ""
+	sess.aliyunVerifier = ""
+	sess.mu.Unlock()
+	return managementJSON(http.StatusOK, map[string]any{
+		"status": "complete",
+		"site":   site,
+		"region": region,
+	})
 }
 
 func publicErrorMessage(err error) string {

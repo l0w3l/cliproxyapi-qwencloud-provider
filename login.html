@@ -297,12 +297,39 @@
       <section class="section">
         <div class="section-title">Official Token Plan limits <span style="font-weight:500;text-transform:none;letter-spacing:0;color:var(--faint)">(optional)</span></div>
         <div class="hint" style="margin-top:0">
-          API key is used for inference. Connect your QwenCloud account via OAuth to show the official
-          Token Plan tier, remaining days and 5-hour / weekly / monthly limits. Without it, local counters are shown.
+          API key is used for inference. Connect a QwenCloud or Alibaba Cloud account through OAuth to pull official
+          Token Plan limits (5-hour / daily / weekly / monthly usage and reset times). Without it, local counters are shown.
         </div>
-        <button type="button" id="oauthBtn" class="btn-oauth">Connect QwenCloud account</button>
-        <div id="oauthStatus" class="status"></div>
-        <a id="oauthLink" class="oauth-link" target="_blank" rel="noopener"></a>
+        <div class="row" style="margin-top:10px">
+          <div>
+            <label for="oauthSource">Quota source</label>
+            <select id="oauthSource">
+              <option value="qwencloud">QwenCloud — device flow</option>
+              <option value="alibaba">Alibaba Cloud — OAuth callback</option>
+            </select>
+          </div>
+          <div id="aliyunSiteWrap" style="display:none">
+            <label for="aliyunSite">Alibaba Cloud site</label>
+            <select id="aliyunSite">
+              <option value="international">International (ap-southeast-1)</option>
+              <option value="domestic">Domestic (China / cn-beijing)</option>
+            </select>
+          </div>
+        </div>
+        <div id="qwenOAuthPanel" style="margin-top:10px">
+          <button type="button" id="oauthBtn" class="btn-oauth">Connect QwenCloud account</button>
+          <div id="oauthStatus" class="status"></div>
+          <a id="oauthLink" class="oauth-link" target="_blank" rel="noopener"></a>
+        </div>
+        <div id="alibabaOAuthPanel" style="display:none;margin-top:10px">
+          <button type="button" id="aliyunStartBtn" class="btn-oauth">Open Alibaba Cloud login</button>
+          <a id="aliyunLink" class="oauth-link" target="_blank" rel="noopener"></a>
+          <label for="aliyunCallback" style="margin-top:10px">Callback URL</label>
+          <input id="aliyunCallback" type="url" placeholder="http://127.0.0.1:12345/oauth/callback?code=...&state=..." />
+          <div class="hint">After login the browser redirects to 127.0.0.1:12345 and shows a connection error — copy the full URL from the address bar and paste it here.</div>
+          <button type="button" id="aliyunCompleteBtn" class="btn-oauth" style="margin-top:8px">Complete Alibaba Cloud login</button>
+          <div id="aliyunStatus" class="status"></div>
+        </div>
       </section>
 
       <section class="section" id="mgmtSection" style="display:none">
@@ -340,9 +367,20 @@
   const oauthBtn = document.getElementById("oauthBtn");
   const oauthStatus = document.getElementById("oauthStatus");
   const oauthLink = document.getElementById("oauthLink");
+  const oauthSourceEl = document.getElementById("oauthSource");
+  const aliyunSiteWrap = document.getElementById("aliyunSiteWrap");
+  const aliyunSiteEl = document.getElementById("aliyunSite");
+  const qwenOAuthPanel = document.getElementById("qwenOAuthPanel");
+  const alibabaOAuthPanel = document.getElementById("alibabaOAuthPanel");
+  const aliyunStartBtn = document.getElementById("aliyunStartBtn");
+  const aliyunLink = document.getElementById("aliyunLink");
+  const aliyunCallbackEl = document.getElementById("aliyunCallback");
+  const aliyunCompleteBtn = document.getElementById("aliyunCompleteBtn");
+  const aliyunStatus = document.getElementById("aliyunStatus");
   let pollTimer = null;
   let oauthActive = false;
   let oauthComplete = false;
+  let aliyunSiteTouched = false;
 
   regionEl.value = document.body.dataset.defaultRegion || "ap-southeast-1";
 
@@ -524,6 +562,105 @@
     if (!document.hidden && oauthActive) {
       if (pollTimer) clearTimeout(pollTimer);
       pollOAuth();
+    }
+  });
+
+  function setAliyunStatus(kind, msg) {
+    aliyunStatus.className = "status show " + kind;
+    aliyunStatus.textContent = msg;
+  }
+
+  function syncOAuthSourceUI() {
+    const alibaba = oauthSourceEl.value === "alibaba";
+    qwenOAuthPanel.style.display = alibaba ? "none" : "block";
+    alibabaOAuthPanel.style.display = alibaba ? "block" : "none";
+    aliyunSiteWrap.style.display = alibaba ? "block" : "none";
+    if (alibaba && !aliyunSiteTouched) {
+      aliyunSiteEl.value = regionEl.value === "cn-beijing" ? "domestic" : "international";
+    }
+  }
+
+  oauthSourceEl.addEventListener("change", () => {
+    if (pollTimer) clearTimeout(pollTimer);
+    oauthActive = false;
+    oauthBtn.disabled = false;
+    aliyunCompleteBtn.disabled = false;
+    syncOAuthSourceUI();
+  });
+  aliyunSiteEl.addEventListener("change", () => { aliyunSiteTouched = true; });
+  syncOAuthSourceUI();
+
+  aliyunStartBtn.addEventListener("click", async () => {
+    aliyunStartBtn.disabled = true;
+    setAliyunStatus("warn", "Checking management key...");
+    const mgmtKey = await ensureManagementKey();
+    if (!mgmtKey) {
+      setAliyunStatus("warn", "Enter the management key to start Alibaba Cloud login.");
+      aliyunStartBtn.disabled = false;
+      return;
+    }
+    setAliyunStatus("warn", "Starting Alibaba Cloud login...");
+    try {
+      const site = aliyunSiteEl.value;
+      const res = await fetch("/v0/management/qwencloud-apikey/oauth/alibaba/start?state=" + encodeURIComponent(state), {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "Authorization": "Bearer " + mgmtKey },
+        body: JSON.stringify({ state, region: regionEl.value, site })
+      });
+      let data = {};
+      try { data = await res.json(); } catch (e) {}
+      if (!res.ok) {
+        setAliyunStatus("err", data.error || ("HTTP " + res.status));
+        aliyunStartBtn.disabled = false;
+        return;
+      }
+      aliyunLink.href = data.authorization_url;
+      aliyunLink.textContent = "Open authorization link: " + data.authorization_url;
+      aliyunLink.classList.add("show");
+      window.open(data.authorization_url, "_blank", "noopener");
+      setAliyunStatus("warn", "Sign in and approve access, then paste the full callback URL below.");
+    } catch (e) {
+      setAliyunStatus("err", "Failed to start Alibaba Cloud login");
+      aliyunStartBtn.disabled = false;
+    }
+  });
+
+  aliyunCompleteBtn.addEventListener("click", async () => {
+    aliyunCompleteBtn.disabled = true;
+    const callbackUrl = aliyunCallbackEl.value.trim();
+    if (!callbackUrl) {
+      setAliyunStatus("warn", "Paste the full callback URL first.");
+      aliyunCompleteBtn.disabled = false;
+      return;
+    }
+    const mgmtKey = await ensureManagementKey();
+    if (!mgmtKey) {
+      setAliyunStatus("warn", "Enter the management key to complete Alibaba Cloud login.");
+      aliyunCompleteBtn.disabled = false;
+      return;
+    }
+    setAliyunStatus("warn", "Exchanging authorization code...");
+    try {
+      const site = aliyunSiteEl.value;
+      const res = await fetch("/v0/management/qwencloud-apikey/oauth/alibaba/complete?state=" + encodeURIComponent(state), {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "Authorization": "Bearer " + mgmtKey },
+        body: JSON.stringify({ state, region: regionEl.value, site, callback_url: callbackUrl })
+      });
+      let data = {};
+      try { data = await res.json(); } catch (e) {}
+      if (!res.ok) {
+        setAliyunStatus("err", data.error || ("HTTP " + res.status));
+        aliyunCompleteBtn.disabled = false;
+        return;
+      }
+      setAliyunStatus("ok", "Connected to Alibaba Cloud (" + (data.site || site) + "). Official Token Plan limits are ready.");
+      aliyunCompleteBtn.textContent = "Connected ✓";
+      aliyunStartBtn.disabled = true;
+      aliyunLink.classList.remove("show");
+    } catch (e) {
+      setAliyunStatus("err", "Alibaba Cloud login completion failed");
+      aliyunCompleteBtn.disabled = false;
     }
   });
 

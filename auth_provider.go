@@ -26,10 +26,11 @@ type authProvider struct {
 	logins           map[string]*loginSession
 	resourceBasePath func() string
 	controlForRegion func(region string) *controlClient
+	aliyunClientFor  func(site, region string) *aliyunClient
 }
 
 func newAuthProvider(cfg *config) *authProvider {
-	return &authProvider{cfg: cfg, logins: map[string]*loginSession{}, controlForRegion: newControlClient}
+	return &authProvider{cfg: cfg, logins: map[string]*loginSession{}, controlForRegion: newControlClient, aliyunClientFor: newAliyunClient}
 }
 
 func (a *authProvider) Identifier() string { return providerID }
@@ -149,6 +150,8 @@ func authDataFromFields(cfg *config, fields map[string]any, id, fileName string,
 		"region":          ac.Region,
 		"edition":         ac.Edition,
 		"oauth_connected": ac.OAuthAccessToken != "",
+		"oauth_provider":  ac.OAuthProvider,
+		"oauth_site":      ac.OAuthSite,
 		"disabled":        disabled,
 	}
 	if ac.Label != "" {
@@ -247,6 +250,8 @@ func (a *authProvider) RefreshAuth(_ context.Context, req pluginapi.AuthRefreshR
 	meta["region"] = ac.Region
 	meta["edition"] = ac.Edition
 	meta["oauth_connected"] = ac.OAuthAccessToken != ""
+	meta["oauth_provider"] = ac.OAuthProvider
+	meta["oauth_site"] = ac.OAuthSite
 	if ac.Email != "" {
 		meta["email"] = ac.Email
 	}

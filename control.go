@@ -565,6 +565,7 @@ type usageWindow struct {
 	Label       string
 	UsedRatio   float64
 	ResetTimeMs int64
+	hours       int
 }
 
 func (c *controlClient) FetchPersonalQuota(ctx context.Context, oauthToken string) (*personalQuota, error) {

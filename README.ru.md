@@ -15,7 +15,7 @@ ID плагина в релизах и магазине: `qwencloud-apikey` (ID 
 - **Официальные эндпоинты автоматически**: `sk-sp-*` → Token Plan; `sk-*` / `sk-ws-*` → региональный DashScope; регион и свой `base_url` поддерживаются.
 - **Полный живой каталог моделей**: `GET <base_url>/models` с API-ключом для Token Plan и PAYG, метаданные Token Plan из публичного cs-data каталога, last-good кеш и статический fallback.
 - **Reasoning**: нормализация thinking-полей; `reasoning_content` сохраняется в JSON и SSE.
-- **Официальные лимиты Token Plan (опционально OAuth)**: привязка аккаунта QwenCloud через device flow на странице входа показывает официальный тариф Personal Token Plan, оставшиеся дни и usage за 5 часов / неделю / месяц со временем сброса.
+- **Официальные лимиты Token Plan (опционально OAuth)**: на странице входа можно выбрать источник — QwenCloud (device flow) или Alibaba Cloud (OAuth authorization code + PKCE с callback URL) — и подтянуть официальные лимиты Token Plan и время сброса.
 - **Локальный fallback**: счётчики запросов/токенов по auth в Quota Management и опциональные настроенные лимиты.
 - **Безопасные ошибки**: ошибки upstream без утечки тел ответов.
 
@@ -56,8 +56,9 @@ plugins:
    - `sk-sp-...` — Token Plan;
    - `sk-...` / `sk-ws-...` — PAYG.
    Можно задать регион, edition (`PERSONAL` / `TEAM`), метку и свой base URL.
-5. Опционально: в блоке **Official Token Plan limits** нажмите **Connect QwenCloud account**,
-   подтвердите device-flow ссылку и дождитесь **Connected**.
+5. Опционально: в блоке **Official Token Plan limits** выберите источник квоты:
+   - **QwenCloud** — нажмите **Connect QwenCloud account**, подтвердите device-flow ссылку и дождитесь **Connected**;
+   - **Alibaba Cloud** — выберите site (`international` или `domestic`), нажмите **Open Alibaba Cloud login**, войдите, скопируйте полный callback URL (`http://127.0.0.1:12345/oauth/callback?...`) и вставьте в **Callback URL**, затем нажмите **Complete Alibaba Cloud login**.
 6. Нажмите **Save & Finish**.
 
 Страница сохраняет credential через Management API. Если в браузере нет сохранённого
@@ -95,7 +96,8 @@ Auth-файлы используют `type: qwen` (старый `type: qwencloud
 `reasoning_effort`, `thinking_budget`, `preserve_thinking`, `proxy_url`,
 `weight`, `priority`. Привязка OAuth-аккаунта (официальные лимиты) сохраняет
 `oauth_access_token`, `oauth_refresh_token`, `oauth_expires_at`,
-`oauth_client_id`, `email`, `aliyun_id`.
+`oauth_client_id`, `oauth_provider` (`qwencloud` или `alibaba`), `oauth_site`
+(`domestic` или `international`), `email`, `aliyun_id`.
 
 Явный `plan_type` должен совпадать с префиксом ключа, если не задан `base_url`.
 
@@ -147,34 +149,38 @@ Auth-файлы используют `type: qwen` (старый `type: qwencloud
 
 ## Квоты
 
-- **Официальные лимиты Personal Token Plan (опционально OAuth)**: на странице входа можно привязать
-  аккаунт QwenCloud через официальный CLI device flow. Плагин обменивает OAuth-токен на CLI access
-  token и читает подписку, тариф, оставшиеся дни и usage за 5 часов / неделю / месяц со временем
-  сброса из cs-data эндпоинтов QwenCloud.
+- **Официальные лимиты Token Plan (опционально OAuth)**:
+  - **QwenCloud**: официальный CLI device flow; плагин обменивает OAuth-токен на CLI access token
+    и читает подписку, тариф, оставшиеся дни и usage за 5 часов / неделю / месяц со временем сброса
+    из cs-data эндпоинтов QwenCloud.
+  - **Alibaba Cloud**: Aliyun OAuth authorization code + PKCE (domestic или international site) с
+    вставкой callback URL в форму; плагин обменивает его на STS, получает CLI access token через
+    ACS3-HMAC-SHA256 и читает usage Token Plan (`per*Percentage` / `per*ResetTime`) из console
+    gateway Bailian.
 - **Локальный fallback**: без OAuth, при истёкшем токене или ошибке официального запроса плагин
   показывает локальную статистику процесса: счётчики запросов/токенов по auth, опциональные buckets
   `quota.limits`, фиксированные 5-часовые блоки UTC, день UTC, неделя UTC с понедельника, месяц UTC.
   Неуспешные вызовы учитываются как запрос с нулём токенов. Счётчики сбрасываются при перезапуске
   или перезагрузке плагина.
-- OAuth-токены хранятся в auth-файле. Device-flow эндпоинт QwenCloud не предоставляет refresh-token
-  grant; при истечении токена привяжите аккаунт заново.
+- OAuth-токены хранятся в auth-файле. При истечении токена привяжите аккаунт заново.
+- Сейчас официальные лимиты рассчитаны только на Token Plan; PAYG биллинг/usage не запрашивается.
 
 ## Магазин плагинов
 
-Версия: `0.4.0` (тег `v0.4.0`).
+Версия: `0.5.0` (тег `v0.5.0`).
 
 Ассеты GitHub Release:
 
 ```text
-qwencloud-apikey_0.4.0_linux_amd64.zip
-qwencloud-apikey_0.4.0_linux_arm64.zip
+qwencloud-apikey_0.5.0_linux_amd64.zip
+qwencloud-apikey_0.5.0_linux_arm64.zip
 checksums.txt
 ```
 
 В корне zip — `qwencloud-apikey.so`; `checksums.txt` в формате `sha256sum`.
 Workflow `.github/workflows/release.yml` запускается по тегу `v*`.
 
-Локальная упаковка: `./scripts/build-release.sh 0.4.0`.
+Локальная упаковка: `./scripts/build-release.sh 0.5.0`.
 
 Свой источник магазина (работает сразу):
 
@@ -187,7 +193,7 @@ plugins:
 
 Официальный магазин: опубликуйте GitHub release, форкните
 `router-for-me/CLIProxyAPI-Plugins-Store`, добавьте запись из `registry.json`
-в массив `plugins` и откройте PR с URL репозитория, тегом `v0.4.0` и ссылками на ассеты.
+в массив `plugins` и откройте PR с URL репозитория, тегом `v0.5.0` и ссылками на ассеты.
 
 ## Проверка
 

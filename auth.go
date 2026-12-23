@@ -34,6 +34,8 @@ type authConfig struct {
 	OAuthRefreshToken string
 	OAuthExpiresAt    string
 	OAuthClientID     string
+	OAuthProvider     string
+	OAuthSite         string
 	Email             string
 	AliyunID          string
 }
@@ -189,8 +191,21 @@ func parseAuthConfig(cfg *config, storage []byte, metadata map[string]any) (*aut
 	oauthRefresh, _, _ := authString(fields, "oauth_refresh_token")
 	oauthExpires, _, _ := authString(fields, "oauth_expires_at")
 	oauthClientID, _, _ := authString(fields, "oauth_client_id")
+	oauthProvider, _, _ := authString(fields, "oauth_provider")
+	oauthSite, _, _ := authString(fields, "oauth_site")
 	email, _, _ := authString(fields, "email")
 	aliyunID, _, _ := authString(fields, "aliyun_id")
+	oauthProvider = strings.ToLower(strings.TrimSpace(oauthProvider))
+	if oauthProvider == "" && oauthToken != "" {
+		oauthProvider = "qwencloud"
+	}
+	if oauthProvider != "" && oauthProvider != "qwencloud" && oauthProvider != "alibaba" {
+		return nil, authError("oauth_provider must be qwencloud or alibaba")
+	}
+	oauthSite = normalizeAliyunSite(oauthSite, region)
+	if oauthProvider == "qwencloud" && strings.TrimSpace(oauthSite) == "" {
+		oauthSite = "international"
+	}
 	ac := &authConfig{
 		APIKey:            apiKey,
 		Plan:              plan,
@@ -206,6 +221,8 @@ func parseAuthConfig(cfg *config, storage []byte, metadata map[string]any) (*aut
 		OAuthRefreshToken: oauthRefresh,
 		OAuthExpiresAt:    oauthExpires,
 		OAuthClientID:     oauthClientID,
+		OAuthProvider:     oauthProvider,
+		OAuthSite:         oauthSite,
 		Email:             email,
 		AliyunID:          aliyunID,
 	}

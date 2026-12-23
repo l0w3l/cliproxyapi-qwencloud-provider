@@ -143,10 +143,11 @@ type quotaProvider struct {
 	acct             *accounting
 	cache            *providerkit.CachedQuota
 	controlForRegion func(region string) *controlClient
+	aliyunForAuth    func(region, site string) *aliyunClient
 }
 
 func newQuotaProvider(cfg *config, now func() time.Time) *quotaProvider {
-	p := &quotaProvider{cfg: cfg, acct: newAccounting(now), controlForRegion: newControlClient}
+	p := &quotaProvider{cfg: cfg, acct: newAccounting(now), controlForRegion: newControlClient, aliyunForAuth: newAliyunClient}
 	p.cache = providerkit.NewCachedQuotaWithTTL(providerID, "QwenCloud", func(ctx context.Context, req pluginapi.QuotaFetchRequest) (pluginapi.QuotaFetchResponse, error) {
 		return p.fetchLocal(ctx, req)
 	}, cfg.QuotaCacheTTL)
@@ -205,10 +206,18 @@ func (p *quotaProvider) fetchLocal(ctx context.Context, req pluginapi.QuotaFetch
 	}
 	now := p.acct.now().UTC()
 	if auth.OAuthAccessToken != "" && !oauthTokenExpired(auth.OAuthExpiresAt, now) {
-		client := p.controlClientForRegion(auth.Region)
-		official, fetchErr := client.FetchPersonalQuota(ctx, auth.OAuthAccessToken)
-		if fetchErr == nil {
-			return formatOfficialQuota(official), nil
+		if auth.OAuthProvider == "alibaba" {
+			client := p.aliyunClientForAuth(auth.Region, auth.OAuthSite)
+			windows, fetchErr := client.FetchTokenPlanUsage(ctx, auth.OAuthAccessToken)
+			if fetchErr == nil && len(windows) > 0 {
+				return formatAliyunQuota(windows), nil
+			}
+		} else {
+			client := p.controlClientForRegion(auth.Region)
+			official, fetchErr := client.FetchPersonalQuota(ctx, auth.OAuthAccessToken)
+			if fetchErr == nil {
+				return formatOfficialQuota(official), nil
+			}
 		}
 	}
 	authID := strings.TrimSpace(req.AuthID)
@@ -260,6 +269,13 @@ func (p *quotaProvider) controlClientForRegion(region string) *controlClient {
 		return p.controlForRegion(region)
 	}
 	return newControlClient(region)
+}
+
+func (p *quotaProvider) aliyunClientForAuth(region, site string) *aliyunClient {
+	if p.aliyunForAuth != nil {
+		return p.aliyunForAuth(region, site)
+	}
+	return newAliyunClient(site, region)
 }
 
 func oauthTokenExpired(expiresAt string, now time.Time) bool {
