@@ -64,7 +64,7 @@ func TestParseConfigRejectsInvalid(t *testing.T) {
 }
 
 func TestParseConfigAcceptsHostPriorityAndStore(t *testing.T) {
-	cfg, err := parseConfig([]byte("enabled: true\npriority: 7\nregion: us-east-1\nstore:\n  id: qwencloud-apikey\n  version: 0.2.0\n  release-tag: v0.2.0\n  tags: [Provider]\n"))
+	cfg, err := parseConfig([]byte("enabled: true\npriority: 7\nregion: us-east-1\nstore:\n  id: qwen-alibaba\n  version: 0.2.0\n  release-tag: v0.2.0\n  tags: [Provider]\n"))
 	if err != nil {
 		t.Fatalf("host-injected priority/store rejected: %v", err)
 	}

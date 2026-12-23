@@ -28,7 +28,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "$GITHUB_REF_NAME" \
-            dist/qwencloud-apikey_*.zip \
+            dist/qwen-alibaba_*.zip \
             dist/checksums.txt \
-            --title "QwenCloud API Key $GITHUB_REF_NAME" \
+            --title "Qwen/Alibaba Cloud $GITHUB_REF_NAME" \
             --generate-notes

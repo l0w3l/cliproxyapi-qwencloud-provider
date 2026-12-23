@@ -758,7 +758,7 @@
 
   const params = new URLSearchParams(window.location.search);
   const state = params.get("state") || "";
-  const saveUrl = "/v0/management/qwencloud-apikey/save?state=" + encodeURIComponent(state);
+  const saveUrl = "/v0/management/qwen-alibaba/save?state=" + encodeURIComponent(state);
   const apiKeyEl = document.getElementById("apiKey");
   const regionEl = document.getElementById("region");
   const planEl = document.getElementById("planType");
@@ -946,7 +946,7 @@
       return;
     }
     try {
-      const res = await fetch("/v0/management/qwencloud-apikey/oauth/poll?state=" + encodeURIComponent(state), {
+      const res = await fetch("/v0/management/qwen-alibaba/oauth/poll?state=" + encodeURIComponent(state), {
         method: "POST",
         headers: { "Content-Type": "application/json", "Authorization": "Bearer " + mgmtKey },
         body: JSON.stringify({ state, region: regionEl.value })
@@ -995,7 +995,7 @@
     }
     setOAuthStatus("warn", t("startingQwen"));
     try {
-      const res = await fetch("/v0/management/qwencloud-apikey/oauth/start?state=" + encodeURIComponent(state), {
+      const res = await fetch("/v0/management/qwen-alibaba/oauth/start?state=" + encodeURIComponent(state), {
         method: "POST",
         headers: { "Content-Type": "application/json", "Authorization": "Bearer " + mgmtKey },
         body: JSON.stringify({ state, region: regionEl.value })
@@ -1039,7 +1039,7 @@
     setAliyunStatus("warn", t("aliyunStarting"));
     try {
       const site = aliyunSiteEl.value;
-      const res = await fetch("/v0/management/qwencloud-apikey/oauth/alibaba/start?state=" + encodeURIComponent(state), {
+      const res = await fetch("/v0/management/qwen-alibaba/oauth/alibaba/start?state=" + encodeURIComponent(state), {
         method: "POST",
         headers: { "Content-Type": "application/json", "Authorization": "Bearer " + mgmtKey },
         body: JSON.stringify({ state, region: regionEl.value, site })
@@ -1080,7 +1080,7 @@
     setAliyunStatus("warn", t("aliyunExchanging"));
     try {
       const site = aliyunSiteEl.value;
-      const res = await fetch("/v0/management/qwencloud-apikey/oauth/alibaba/complete?state=" + encodeURIComponent(state), {
+      const res = await fetch("/v0/management/qwen-alibaba/oauth/alibaba/complete?state=" + encodeURIComponent(state), {
         method: "POST",
         headers: { "Content-Type": "application/json", "Authorization": "Bearer " + mgmtKey },
         body: JSON.stringify({ state, region: regionEl.value, site, callback_url: callbackUrl })

@@ -9,7 +9,7 @@ if [[ $# -gt 0 ]]; then
   shift
 fi
 
-plugin_id="${PLUGIN_ID:-qwencloud-apikey}"
+plugin_id="${PLUGIN_ID:-qwen-alibaba}"
 dist_dir="${DIST_DIR:-dist}"
 if [[ $# -gt 0 ]]; then
   targets=("$@")

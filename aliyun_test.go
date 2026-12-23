@@ -164,7 +164,7 @@ func TestAuthProviderAlibabaOAuthFlowAndSave(t *testing.T) {
 	ap := newAuthProvider(cfg)
 	defer ap.Close()
 	ap.aliyunClientFor = func(string, string) *aliyunClient { return client }
-	ap.resourceBasePath = func() string { return "/v0/resource/plugins/qwencloud-apikey" }
+	ap.resourceBasePath = func() string { return "/v0/resource/plugins/qwen-alibaba" }
 
 	start, err := ap.StartLogin(context.Background(), pluginapi.AuthLoginStartRequest{Provider: providerID})
 	if err != nil {
@@ -173,7 +173,7 @@ func TestAuthProviderAlibabaOAuthFlowAndSave(t *testing.T) {
 	startBody, _ := json.Marshal(map[string]any{"state": start.State, "region": "ap-southeast-1", "site": "international"})
 	startResp, err := ap.HandleManagement(context.Background(), pluginapi.ManagementRequest{
 		Method: http.MethodPost,
-		Path:   "/v0/management/qwencloud-apikey/oauth/alibaba/start",
+		Path:   "/v0/management/qwen-alibaba/oauth/alibaba/start",
 		Body:   startBody,
 	})
 	if err != nil {
@@ -191,7 +191,7 @@ func TestAuthProviderAlibabaOAuthFlowAndSave(t *testing.T) {
 	completeBody, _ := json.Marshal(map[string]any{"state": start.State, "region": "ap-southeast-1", "site": "international", "callback_url": callbackURL})
 	completeResp, err := ap.HandleManagement(context.Background(), pluginapi.ManagementRequest{
 		Method: http.MethodPost,
-		Path:   "/v0/management/qwencloud-apikey/oauth/alibaba/complete",
+		Path:   "/v0/management/qwen-alibaba/oauth/alibaba/complete",
 		Body:   completeBody,
 	})
 	if err != nil {
@@ -213,7 +213,7 @@ func TestAuthProviderAlibabaOAuthFlowAndSave(t *testing.T) {
 	})
 	saveResp, err := ap.HandleManagement(context.Background(), pluginapi.ManagementRequest{
 		Method: http.MethodPost,
-		Path:   "/v0/management/qwencloud-apikey/save",
+		Path:   "/v0/management/qwen-alibaba/save",
 		Body:   saveBody,
 	})
 	if err != nil {

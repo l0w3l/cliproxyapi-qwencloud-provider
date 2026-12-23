@@ -15,7 +15,7 @@ func main() {}
 
 func init() {
 	if err := cabi.Export(makePlugin); err != nil {
-		panic("cannot install qwencloud plugin factory")
+		panic("cannot install qwen-alibaba plugin factory")
 	}
 }
 
@@ -38,7 +38,7 @@ func (p *plugin) current() (*instance, error) {
 	inst := p.inst
 	p.mu.RUnlock()
 	if inst == nil {
-		return nil, &pluginabi.Error{Code: "not_ready", Message: "QwenCloud plugin is not configured", HTTPStatus: 503}
+		return nil, &pluginabi.Error{Code: "not_ready", Message: "Qwen/Alibaba Cloud plugin is not configured", HTTPStatus: 503}
 	}
 	return inst, nil
 }

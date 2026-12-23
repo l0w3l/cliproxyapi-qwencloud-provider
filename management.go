@@ -26,14 +26,14 @@ var logoAsset []byte
 
 const (
 	loginSessionTTL      = 10 * time.Minute
-	saveManagementPath   = "/qwencloud-apikey/save"
-	oauthStartPath       = "/qwencloud-apikey/oauth/start"
-	oauthPollPath        = "/qwencloud-apikey/oauth/poll"
-	aliyunStartPath      = "/qwencloud-apikey/oauth/alibaba/start"
-	aliyunCompletePath   = "/qwencloud-apikey/oauth/alibaba/complete"
+	saveManagementPath   = "/qwen-alibaba/save"
+	oauthStartPath       = "/qwen-alibaba/oauth/start"
+	oauthPollPath        = "/qwen-alibaba/oauth/poll"
+	aliyunStartPath      = "/qwen-alibaba/oauth/alibaba/start"
+	aliyunCompletePath   = "/qwen-alibaba/oauth/alibaba/complete"
 	loginResourcePath    = "/login"
 	logoResourcePath     = "/logo.svg"
-	defaultResourceBase  = "/v0/resource/plugins/qwencloud-apikey"
+	defaultResourceBase  = "/v0/resource/plugins/qwen-alibaba"
 	loginPageContentType = "text/html; charset=utf-8"
 )
 

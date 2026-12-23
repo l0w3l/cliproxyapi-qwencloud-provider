@@ -11,7 +11,7 @@ import (
 	"github.com/router-for-me/CLIProxyAPI/v8/sdk/pluginapi"
 )
 
-const providerVersion = "0.5.3"
+const providerVersion = "1.0.0"
 
 type qwenExecutor struct {
 	cfg *config

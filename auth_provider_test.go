@@ -18,7 +18,7 @@ func TestAuthProviderLoginFlowSaveAndParse(t *testing.T) {
 	cfg := mustConfig(t, "region: ap-southeast-1\n")
 	ap := newAuthProvider(cfg)
 	defer ap.Close()
-	resourceBase := "/v0/resource/plugins/qwencloud-apikey"
+	resourceBase := "/v0/resource/plugins/qwen-alibaba"
 	ap.resourceBasePath = func() string { return resourceBase }
 
 	start, err := ap.StartLogin(context.Background(), pluginapi.AuthLoginStartRequest{Provider: providerID})
@@ -63,7 +63,7 @@ func TestAuthProviderLoginFlowSaveAndParse(t *testing.T) {
 	badBody, _ := json.Marshal(map[string]any{"state": start.State, "api_key": "bad key", "region": "ap-southeast-1"})
 	badResp, err := ap.HandleManagement(context.Background(), pluginapi.ManagementRequest{
 		Method: http.MethodPost,
-		Path:   "/v0/management/qwencloud-apikey/save",
+		Path:   "/v0/management/qwen-alibaba/save",
 		Body:   badBody,
 	})
 	if err != nil {
@@ -83,7 +83,7 @@ func TestAuthProviderLoginFlowSaveAndParse(t *testing.T) {
 	})
 	saveResp, err := ap.HandleManagement(context.Background(), pluginapi.ManagementRequest{
 		Method: http.MethodPost,
-		Path:   "/v0/management/qwencloud-apikey/save",
+		Path:   "/v0/management/qwen-alibaba/save",
 		Body:   saveBody,
 	})
 	if err != nil {
@@ -195,7 +195,7 @@ func TestAuthProviderOAuthAccountLinkAndSave(t *testing.T) {
 	ap := newAuthProvider(cfg)
 	defer ap.Close()
 	ap.controlForRegion = func(string) *controlClient { return client }
-	ap.resourceBasePath = func() string { return "/v0/resource/plugins/qwencloud-apikey" }
+	ap.resourceBasePath = func() string { return "/v0/resource/plugins/qwen-alibaba" }
 
 	start, err := ap.StartLogin(context.Background(), pluginapi.AuthLoginStartRequest{Provider: providerID})
 	if err != nil {
@@ -204,7 +204,7 @@ func TestAuthProviderOAuthAccountLinkAndSave(t *testing.T) {
 	startBody, _ := json.Marshal(map[string]any{"state": start.State, "region": "ap-southeast-1"})
 	startResp, err := ap.HandleManagement(context.Background(), pluginapi.ManagementRequest{
 		Method: http.MethodPost,
-		Path:   "/v0/management/qwencloud-apikey/oauth/start",
+		Path:   "/v0/management/qwen-alibaba/oauth/start",
 		Body:   startBody,
 	})
 	if err != nil {
@@ -218,7 +218,7 @@ func TestAuthProviderOAuthAccountLinkAndSave(t *testing.T) {
 
 	pollResp, err := ap.HandleManagement(context.Background(), pluginapi.ManagementRequest{
 		Method: http.MethodPost,
-		Path:   "/v0/management/qwencloud-apikey/oauth/poll",
+		Path:   "/v0/management/qwen-alibaba/oauth/poll",
 		Body:   startBody,
 	})
 	if err != nil {
@@ -240,7 +240,7 @@ func TestAuthProviderOAuthAccountLinkAndSave(t *testing.T) {
 	})
 	saveResp, err := ap.HandleManagement(context.Background(), pluginapi.ManagementRequest{
 		Method: http.MethodPost,
-		Path:   "/v0/management/qwencloud-apikey/save",
+		Path:   "/v0/management/qwen-alibaba/save",
 		Body:   saveBody,
 	})
 	if err != nil {
