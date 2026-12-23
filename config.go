@@ -85,9 +85,11 @@ type rawThinkingConfig struct {
 
 type rawConfig struct {
 	Enabled *bool `yaml:"enabled"`
-	// Priority is host-owned plugin routing metadata and is accepted (but not
-	// interpreted) here because the host injects it into the plugin config.
+	// Priority and store are host-owned plugin metadata and are accepted
+	// (but not interpreted) here because the host injects them into the plugin
+	// config. plugin-store installations persist a "store" mapping.
 	Priority            int                         `yaml:"priority"`
+	Store               any                         `yaml:"store"`
 	Region              string                      `yaml:"region"`
 	PaygBaseURL         string                      `yaml:"payg_base_url"`
 	TokenPlanBaseURL    string                      `yaml:"token_plan_base_url"`

@@ -145,20 +145,20 @@ Auth-файлы с `type: qwencloud` по-прежнему работают:
 
 ## Магазин плагинов
 
-Версия: `0.2.0` (тег `v0.2.0`).
+Версия: `0.2.1` (тег `v0.2.1`).
 
 Ассеты GitHub Release:
 
 ```text
-qwencloud-apikey_0.2.0_linux_amd64.zip
-qwencloud-apikey_0.2.0_linux_arm64.zip
+qwencloud-apikey_0.2.1_linux_amd64.zip
+qwencloud-apikey_0.2.1_linux_arm64.zip
 checksums.txt
 ```
 
 В корне zip — `qwencloud-apikey.so`; `checksums.txt` в формате `sha256sum`.
 Workflow `.github/workflows/release.yml` запускается по тегу `v*`.
 
-Локальная упаковка: `./scripts/build-release.sh 0.2.0`.
+Локальная упаковка: `./scripts/build-release.sh 0.2.1`.
 
 Свой источник магазина (работает сразу):
 
@@ -171,7 +171,7 @@ plugins:
 
 Официальный магазин: опубликуйте GitHub release, форкните
 `router-for-me/CLIProxyAPI-Plugins-Store`, добавьте запись из `registry.json`
-в массив `plugins` и откройте PR с URL репозитория, тегом `v0.2.0` и ссылками на ассеты.
+в массив `plugins` и откройте PR с URL репозитория, тегом `v0.2.1` и ссылками на ассеты.
 
 ## Проверка
 

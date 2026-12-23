@@ -63,10 +63,10 @@ func TestParseConfigRejectsInvalid(t *testing.T) {
 	}
 }
 
-func TestParseConfigAcceptsHostPriority(t *testing.T) {
-	cfg, err := parseConfig([]byte("enabled: true\npriority: 7\nregion: us-east-1\n"))
+func TestParseConfigAcceptsHostPriorityAndStore(t *testing.T) {
+	cfg, err := parseConfig([]byte("enabled: true\npriority: 7\nregion: us-east-1\nstore:\n  id: qwencloud-apikey\n  version: 0.2.0\n  release-tag: v0.2.0\n  tags: [Provider]\n"))
 	if err != nil {
-		t.Fatalf("host-injected priority rejected: %v", err)
+		t.Fatalf("host-injected priority/store rejected: %v", err)
 	}
 	if !cfg.Enabled || cfg.Region != "us-east-1" {
 		t.Fatalf("unexpected config: %#v", cfg)
