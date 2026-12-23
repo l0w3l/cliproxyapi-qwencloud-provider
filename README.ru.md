@@ -159,7 +159,7 @@ Auth-файлы используют `type: qwen` (старый `type: qwencloud
 - `reasoning_effort` и `thinking_budget` взаимоисключаются; `enable_thinking` выставляется согласованно.
 - `effort: none` выключает thinking, кроме thinking-only моделей, где явное отключение удаляется.
 - Явный `enable_thinking:false` сильнее дефолтов и effort; явный effort/budget сильнее дефолтного `enable_thinking:false`.
-- Уровни reasoning соответствуют официальному каталогу QwenCloud Codex, включая `max`: `qwen4-max` → `low`/`high`/`xhigh`; `qwen3.8-max` → `low`/`medium`/`xhigh`; `glm-5.4` → `low`/`high`/`max`; `deepseek-v4.1-flash-1214` и `deepseek-v4-pro` → `high`/`max`; `deepseek-v4.1-flash` → `low`/`high`/`max`; `glm-5.3`/`glm-5.2`/`qwen3.7-max` → `low`/`medium`/`high`/`xhigh`.
+- Уровни reasoning соответствуют официальному каталогу QwenCloud Codex, включая `max`: `qwen4-max` → `low`/`high`/`xhigh`; `qwen3.8-max` → `low`/`medium`/`xhigh`; `glm-5.4` → `low`/`high`/`max`; `deepseek-v4.1-flash-1214`/`deepseek-v4.1-flash`/`deepseek-v4.1-flash-1017` → `low`/`high`/`max`; `deepseek-v4-pro` → `high`/`max`; `glm-5.3`/`glm-5.2`/`qwen3.7-max` → `low`/`medium`/`high`/`xhigh`.
 - В стриминг добавляется `stream_options.include_usage:true`, если отсутствует.
 - В ответах `model` переписывается на `qwencloud/<model>`; `reasoning_content` и SSE-фрейминг сохраняются.
 
@@ -183,20 +183,20 @@ Auth-файлы используют `type: qwen` (старый `type: qwencloud
 
 ## Магазин плагинов
 
-Версия: `0.5.2` (тег `v0.5.2`).
+Версия: `0.5.3` (тег `v0.5.3`).
 
 Ассеты GitHub Release:
 
 ```text
-qwencloud-apikey_0.5.2_linux_amd64.zip
-qwencloud-apikey_0.5.2_linux_arm64.zip
+qwencloud-apikey_0.5.3_linux_amd64.zip
+qwencloud-apikey_0.5.3_linux_arm64.zip
 checksums.txt
 ```
 
 В корне zip — `qwencloud-apikey.so`; `checksums.txt` в формате `sha256sum`.
 Workflow `.github/workflows/release.yml` запускается по тегу `v*`.
 
-Локальная упаковка: `./scripts/build-release.sh 0.5.2`.
+Локальная упаковка: `./scripts/build-release.sh 0.5.3`.
 
 Свой источник магазина (работает сразу):
 
@@ -209,7 +209,7 @@ plugins:
 
 Официальный магазин: опубликуйте GitHub release, форкните
 `router-for-me/CLIProxyAPI-Plugins-Store`, добавьте запись из `registry.json`
-в массив `plugins` и откройте PR с URL репозитория, тегом `v0.5.2` и ссылками на ассеты.
+в массив `plugins` и откройте PR с URL репозитория, тегом `v0.5.3` и ссылками на ассеты.
 
 ## Проверка
 

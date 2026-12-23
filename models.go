@@ -212,7 +212,9 @@ func levelsForModel(id string) []string {
 		return []string{"low", "high", "max"}
 	case "deepseek-v4.1-flash":
 		return []string{"low", "high", "max"}
-	case "deepseek-v4.1-flash-1017", "deepseek-v4.1-flash-1214", "deepseek-v4-pro":
+	case "deepseek-v4.1-flash-1017", "deepseek-v4.1-flash-1214":
+		return []string{"low", "high", "max"}
+	case "deepseek-v4-pro":
 		return []string{"high", "max"}
 	case "deepseek-v4-pro-0813", "deepseek-v4-flash-0731":
 		return []string{"low", "high", "max"}
@@ -228,7 +230,7 @@ func levelsForModel(id string) []string {
 		return []string{"low", "medium", "high", "xhigh"}
 	case strings.HasPrefix(l, "kimi-k2"), l == "minimax-m2.5":
 		return []string{"low", "medium", "high", "xhigh"}
-	case l == "deepseek-v4.1-flash-1017", l == "deepseek-v4.1-flash-1214", l == "deepseek-v4-pro":
+	case l == "deepseek-v4-pro":
 		return []string{"high", "max"}
 	case strings.HasPrefix(l, "deepseek-v4"), strings.HasPrefix(l, "deepseek-v3"):
 		return []string{"low", "high", "max"}

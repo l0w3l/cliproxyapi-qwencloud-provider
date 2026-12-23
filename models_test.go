@@ -376,8 +376,8 @@ func TestReasoningLevelsMatchOfficialCatalog(t *testing.T) {
 		"glm-5.2":                  {"low", "medium", "high", "xhigh"},
 		"glm-5.1":                  {"low", "medium", "high", "xhigh"},
 		"deepseek-v4.1-flash":      {"low", "high", "max"},
-		"deepseek-v4.1-flash-1017": {"high", "max"},
-		"deepseek-v4.1-flash-1214": {"high", "max"},
+		"deepseek-v4.1-flash-1017": {"low", "high", "max"},
+		"deepseek-v4.1-flash-1214": {"low", "high", "max"},
 		"deepseek-v4-pro":          {"high", "max"},
 		"deepseek-v4-pro-0813":     {"low", "high", "max"},
 		"deepseek-v4-flash-0731":   {"low", "high", "max"},
@@ -390,7 +390,7 @@ func TestReasoningLevelsMatchOfficialCatalog(t *testing.T) {
 			t.Errorf("levelsForModel(%q) = %v, want %v", id, got, want)
 		}
 	}
-	if ts := thinkingForModel("deepseek-v4.1-flash-1214"); ts == nil || strings.Join(ts.Levels, ",") != "high,max" {
+	if ts := thinkingForModel("deepseek-v4.1-flash-1214"); ts == nil || strings.Join(ts.Levels, ",") != "low,high,max" {
 		t.Fatalf("deepseek thinking support = %#v", ts)
 	}
 	if info := staticModelInfo("deepseek-v4.1-flash-1214"); info.ContextLength != 1000000 || info.Thinking == nil {
