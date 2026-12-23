@@ -37,33 +37,30 @@
   }
   input:focus, select:focus { border-color: var(--accent); }
   .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-  .badge { display: inline-block; font-size: 11px; font-weight: 600; padding: 3px 8px; border-radius: 999px; margin-top: 8px; border: 1px solid var(--border); color: var(--muted); }
+  .badge { display: inline-block; font-size: 11px; font-weight: 600; padding: 3px 8px; border-radius: 999px; margin-top: 8px; border: 1px solid var(--border); color: var(--muted); word-break: break-all; }
   .badge.ok { border-color: var(--ok); color: var(--ok); }
   .badge.warn { border-color: var(--warn); color: var(--warn); }
   .hint { font-size: 12px; color: var(--muted); margin-top: 6px; }
-  .hint a { color: var(--accent); text-decoration: none; }
   details { margin-top: 10px; }
   summary { cursor: pointer; font-size: 12px; color: var(--muted); }
   button { width: 100%; padding: 11px 14px; border-radius: 9px; border: none; font: 600 14px/1 inherit; cursor: pointer; }
   button:disabled { opacity: .55; cursor: not-allowed; }
   .btn-primary { background: var(--accent); color: #fff; margin-top: 4px; }
-  .btn-secondary { background: transparent; color: var(--text); border: 1px solid var(--border); margin-top: 6px; }
   .status { margin-top: 10px; padding: 10px 12px; border-radius: 8px; font-size: 13px; display: none; word-break: break-word; border: 1px solid var(--border); }
   .status.show { display: block; }
   .status.err { color: var(--err); border-color: var(--err); }
   .status.ok { color: var(--ok); border-color: var(--ok); }
   .status.warn { color: var(--warn); border-color: var(--warn); }
-  .oauth-link { display: block; margin-top: 8px; font-size: 12px; color: var(--accent); word-break: break-all; }
 </style>
 </head>
 <body data-default-region="__DEFAULT_REGION__">
   <div class="card">
     <h1>QwenCloud / Alibaba Cloud</h1>
-    <p class="sub">Connect a Token Plan or PAYG API key. This page runs on 127.0.0.1 only.</p>
+    <p class="sub">Connect a Token Plan or PAYG API key. No OAuth: one API key only.</p>
 
     <form id="loginForm">
       <div class="section">
-        <div class="step-title">Step 1 · API Key</div>
+        <div class="step-title">API Key</div>
         <label for="apiKey">API Key</label>
         <input id="apiKey" type="password" placeholder="sk-sp-... (Token Plan) or sk-... (PAYG)" autocomplete="off" required />
         <div id="planBadge" class="badge">Waiting for API key</div>
@@ -115,15 +112,14 @@
         </details>
       </div>
 
-      <div class="section">
-        <div class="step-title">Step 2 · Official Token Plan quota (optional)</div>
+      <div class="section" id="mgmtSection" style="display:none">
+        <div class="step-title">Management key</div>
         <div class="hint" style="margin-top:0">
-          API keys are inference-only. Connect your QwenCloud account to show official Token Plan tier,
-          5-hour / weekly / monthly usage and reset times in Quota Management.
+          CLIProxyAPI stores the management key in this browser only when "Remember password" was enabled at login.
+          Enter it here to save the credential, or re-login with Remember password enabled.
         </div>
-        <button type="button" id="oauthBtn" class="btn-secondary">Connect account for quota</button>
-        <div id="oauthStatus" class="status"></div>
-        <a id="oauthLink" class="oauth-link" target="_blank" rel="noopener" style="display:none"></a>
+        <label for="mgmtKey">Management key</label>
+        <input id="mgmtKey" type="password" placeholder="CLIProxyAPI management key" autocomplete="off" />
       </div>
 
       <button type="submit" id="saveBtn" class="btn-primary">Save &amp; Finish</button>
@@ -133,7 +129,9 @@
 
 <script>
 (() => {
-  const state = new URLSearchParams(window.location.search).get("state") || "";
+  const params = new URLSearchParams(window.location.search);
+  const state = params.get("state") || "";
+  const saveUrl = "/v0/management/qwencloud-apikey/save?state=" + encodeURIComponent(state);
   const apiKeyEl = document.getElementById("apiKey");
   const regionEl = document.getElementById("region");
   const planEl = document.getElementById("planType");
@@ -141,13 +139,10 @@
   const labelEl = document.getElementById("label");
   const baseUrlEl = document.getElementById("baseUrl");
   const planBadge = document.getElementById("planBadge");
-  const oauthBtn = document.getElementById("oauthBtn");
-  const oauthStatus = document.getElementById("oauthStatus");
-  const oauthLink = document.getElementById("oauthLink");
   const saveBtn = document.getElementById("saveBtn");
   const formStatus = document.getElementById("formStatus");
-  let pollTimer = null;
-  let oauthActive = false;
+  const mgmtSection = document.getElementById("mgmtSection");
+  const mgmtKeyEl = document.getElementById("mgmtKey");
 
   regionEl.value = document.body.dataset.defaultRegion || "ap-southeast-1";
 
@@ -163,13 +158,11 @@
     const r = regionEl.value;
     return paygByRegion[r] || ("https://" + r + ".maas.qwencloudapi.com/compatible-mode/v1");
   }
-
   function effectivePlan(key) {
     const choice = planEl.value;
     if (choice === "token_plan" || choice === "payg") return choice;
     return key.startsWith("sk-sp-") ? "token_plan" : "payg";
   }
-
   function updateBadge() {
     const key = apiKeyEl.value.trim();
     if (!key) {
@@ -187,89 +180,70 @@
     planBadge.className = "badge ok";
     planBadge.textContent = (plan === "token_plan" ? "Token Plan" : "PAYG") + " · " + base;
   }
-
   [apiKeyEl, regionEl, planEl, baseUrlEl].forEach(el => {
     el.addEventListener("input", updateBadge);
     el.addEventListener("change", updateBadge);
   });
 
-  function setStatus(el, kind, msg) {
-    el.className = "status show " + kind;
-    el.textContent = msg;
+  function setStatus(kind, msg) {
+    formStatus.className = "status show " + kind;
+    formStatus.textContent = msg;
   }
 
-  async function pollOAuth() {
+  function b64ToBytes(b64) {
+    const bin = atob(b64);
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+  function deobfuscate(raw) {
+    if (!raw || !raw.startsWith("enc::v2::")) return raw || "";
+    const salt = new TextEncoder().encode("cli-proxy-api-webui::secure-storage|" + window.location.host);
+    const data = b64ToBytes(raw.slice("enc::v2::".length));
+    for (let i = 0; i < data.length; i++) data[i] ^= salt[i % salt.length];
+    return new TextDecoder().decode(data);
+  }
+  function readManagementKey() {
     try {
-      const res = await fetch("/api/oauth/poll?state=" + encodeURIComponent(state));
-      const data = await res.json();
-      if (!res.ok) {
-        setStatus(oauthStatus, "err", data.error || ("HTTP " + res.status));
-        oauthActive = false;
-        oauthBtn.disabled = false;
-        return;
-      }
-      if (data.status === "complete") {
-        const who = (data.user && (data.user.email || data.user.aliyun_id)) || "QwenCloud account";
-        setStatus(oauthStatus, "ok", "Connected: " + who + ". Official quota is ready.");
-        oauthLink.style.display = "none";
-        oauthBtn.textContent = "Connected ✓";
-        oauthBtn.disabled = true;
-        oauthActive = false;
-        return;
-      }
-      if (data.status === "authorization_pending" || data.status === "slow_down") {
-        setStatus(oauthStatus, "warn", "Waiting for approval in the QwenCloud tab (" + data.status + ")...");
-        pollTimer = setTimeout(pollOAuth, data.status === "slow_down" ? 5000 : 2000);
-        return;
-      }
-      setStatus(oauthStatus, "err", "Account login failed: " + data.status + ". Click above to try again.");
-      oauthActive = false;
-      oauthBtn.disabled = false;
-    } catch (err) {
-      pollTimer = setTimeout(pollOAuth, 4000);
+      const raw = localStorage.getItem("cli-proxy-auth");
+      if (!raw) return "";
+      const parsed = JSON.parse(deobfuscate(raw));
+      const st = parsed && parsed.state ? parsed.state : parsed;
+      return (st && (st.managementKey || st.apiKey)) || "";
+    } catch (e) {
+      return "";
     }
   }
 
-  document.addEventListener("visibilitychange", () => {
-    if (!document.hidden && oauthActive) {
-      if (pollTimer) clearTimeout(pollTimer);
-      pollOAuth();
+  async function ensureManagementKey() {
+    let key = readManagementKey() || mgmtKeyEl.value.trim();
+    if (key) {
+      mgmtSection.style.display = "none";
+      return key;
     }
-  });
-
-  oauthBtn.addEventListener("click", async () => {
-    if (pollTimer) clearTimeout(pollTimer);
-    oauthBtn.disabled = true;
-    setStatus(oauthStatus, "warn", "Starting account login...");
-    try {
-      const res = await fetch("/api/oauth/start?state=" + encodeURIComponent(state), { method: "POST" });
-      const data = await res.json();
-      if (!res.ok) {
-        setStatus(oauthStatus, "err", data.error || ("HTTP " + res.status));
-        oauthBtn.disabled = false;
-        return;
-      }
-      oauthLink.href = data.verification_url;
-      oauthLink.textContent = "Open verification link: " + data.verification_url;
-      oauthLink.style.display = "block";
-      window.open(data.verification_url, "_blank", "noopener");
-      setStatus(oauthStatus, "warn", "Waiting for approval in the QwenCloud tab...");
-      oauthActive = true;
-      pollTimer = setTimeout(pollOAuth, (data.interval || 2) * 1000);
-    } catch (err) {
-      setStatus(oauthStatus, "err", "Failed to start account login");
-      oauthBtn.disabled = false;
-    }
-  });
+    mgmtSection.style.display = "block";
+    mgmtKeyEl.focus();
+    return "";
+  }
 
   document.getElementById("loginForm").addEventListener("submit", async (e) => {
     e.preventDefault();
     saveBtn.disabled = true;
-    setStatus(formStatus, "warn", "Saving credential...");
+    setStatus("warn", "Checking management key...");
+    const mgmtKey = await ensureManagementKey();
+    if (!mgmtKey) {
+      setStatus("warn", "Enter the management key to save this credential.");
+      saveBtn.disabled = false;
+      return;
+    }
+    setStatus("warn", "Saving credential...");
     try {
-      const res = await fetch("/api/save?state=" + encodeURIComponent(state), {
+      const res = await fetch(saveUrl, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": "Bearer " + mgmtKey
+        },
         body: JSON.stringify({
           api_key: apiKeyEl.value.trim(),
           label: labelEl.value.trim(),
@@ -279,28 +253,22 @@
           plan_type: planEl.value
         })
       });
-      const data = await res.json();
+      let data = {};
+      try { data = await res.json(); } catch (e) {}
       if (!res.ok) {
-        setStatus(formStatus, "err", data.error || ("HTTP " + res.status));
+        setStatus("err", data.error || ("HTTP " + res.status));
         saveBtn.disabled = false;
         return;
       }
-      if (pollTimer) clearTimeout(pollTimer);
-      oauthActive = false;
-      if (data.oauth_connected) {
-        setStatus(formStatus, "ok", "Saved with official quota connected (" + (data.label || "QwenCloud") + "). Return to CLIProxyAPI and close this tab.");
-      } else if (data.oauth_status && data.oauth_status !== "not_started") {
-        setStatus(formStatus, "warn", "Saved API key only (account login status: " + data.oauth_status + "). Inference works; reconnect to enable official quota.");
-      } else {
-        setStatus(formStatus, "ok", "Saved (" + (data.label || "QwenCloud") + "). Return to CLIProxyAPI and close this tab.");
-      }
+      setStatus("ok", "Saved (" + (data.label || "QwenCloud") + "). Return to CLIProxyAPI; the login panel will finish automatically.");
       saveBtn.textContent = "Saved ✓";
     } catch (err) {
-      setStatus(formStatus, "err", "Save failed");
+      setStatus("err", "Save failed");
       saveBtn.disabled = false;
     }
   });
 
+  ensureManagementKey();
   updateBadge();
 })();
 </script>

@@ -4,8 +4,8 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -17,26 +17,32 @@ func TestAuthProviderLoginFlowSaveAndParse(t *testing.T) {
 	cfg := mustConfig(t, "region: ap-southeast-1\n")
 	ap := newAuthProvider(cfg)
 	defer ap.Close()
+	resourceBase := "/v0/resource/plugins/qwencloud-apikey"
+	ap.resourceBasePath = func() string { return resourceBase }
 
 	start, err := ap.StartLogin(context.Background(), pluginapi.AuthLoginStartRequest{Provider: providerID})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if start.Provider != providerID || start.State == "" || !strings.HasPrefix(start.URL, "http://127.0.0.1:") || time.Until(start.ExpiresAt) <= 0 {
+	wantPrefix := resourceBase + "/login?state="
+	if start.Provider != providerID || start.State == "" || !strings.HasPrefix(start.URL, wantPrefix) || time.Until(start.ExpiresAt) <= 0 {
 		t.Fatalf("start = %#v", start)
 	}
 
-	pageResp, err := http.Get(start.URL)
+	pageResp, err := ap.HandleManagement(context.Background(), pluginapi.ManagementRequest{
+		Method: http.MethodGet,
+		Path:   resourceBase + "/login",
+		Query:  url.Values{"state": {start.State}},
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	page, _ := io.ReadAll(pageResp.Body)
-	pageResp.Body.Close()
-	if pageResp.StatusCode != http.StatusOK || !strings.Contains(string(page), "QwenCloud / Alibaba Cloud") {
+	page := string(pageResp.Body)
+	if pageResp.StatusCode != http.StatusOK || !strings.Contains(page, "QwenCloud / Alibaba Cloud") || strings.Contains(page, "__DEFAULT_REGION__") {
 		t.Fatalf("login page status=%d body=%s", pageResp.StatusCode, page)
 	}
-	if strings.Contains(string(page), "__DEFAULT_REGION__") {
-		t.Fatal("default region placeholder was not replaced")
+	if !strings.Contains(page, "No OAuth") || strings.Contains(page, "Connect account for quota") {
+		t.Fatalf("login page still advertises OAuth: %s", page)
 	}
 
 	// Polling before saving must remain pending.
@@ -45,33 +51,40 @@ func TestAuthProviderLoginFlowSaveAndParse(t *testing.T) {
 		t.Fatalf("pending poll = %#v (%v)", pending, err)
 	}
 
-	// Invalid key is rejected by the local server.
-	badBody := `{"api_key":"bad key","region":"ap-southeast-1"}`
-	resp, err := http.Post(start.URL[:strings.Index(start.URL, "/login")]+"/api/save?state="+start.State, "application/json", strings.NewReader(badBody))
+	// Invalid key is rejected.
+	badBody, _ := json.Marshal(map[string]any{"state": start.State, "api_key": "bad key", "region": "ap-southeast-1"})
+	badResp, err := ap.HandleManagement(context.Background(), pluginapi.ManagementRequest{
+		Method: http.MethodPost,
+		Path:   "/v0/management/qwencloud-apikey/save",
+		Body:   badBody,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	resp.Body.Close()
-	if resp.StatusCode != http.StatusBadRequest {
-		t.Fatalf("invalid key status = %d", resp.StatusCode)
+	if badResp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("invalid key status = %d body=%s", badResp.StatusCode, badResp.Body)
 	}
 
 	saveBody, _ := json.Marshal(map[string]any{
+		"state":     start.State,
 		"api_key":   "sk-sp-test-key-123456",
 		"label":     "My Token Plan",
 		"region":    "ap-southeast-1",
 		"edition":   "PERSONAL",
 		"plan_type": "auto",
 	})
-	resp, err = http.Post(start.URL[:strings.Index(start.URL, "/login")]+"/api/save?state="+start.State, "application/json", bytes.NewReader(saveBody))
+	saveResp, err := ap.HandleManagement(context.Background(), pluginapi.ManagementRequest{
+		Method: http.MethodPost,
+		Path:   "/v0/management/qwencloud-apikey/save",
+		Body:   saveBody,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	var saved map[string]any
-	_ = json.NewDecoder(resp.Body).Decode(&saved)
-	resp.Body.Close()
-	if resp.StatusCode != http.StatusOK || saved["ok"] != true || saved["plan_type"] != "token_plan" {
-		t.Fatalf("save status=%d body=%#v", resp.StatusCode, saved)
+	_ = json.Unmarshal(saveResp.Body, &saved)
+	if saveResp.StatusCode != http.StatusOK || saved["ok"] != true || saved["plan_type"] != "token_plan" {
+		t.Fatalf("save status=%d body=%s", saveResp.StatusCode, saveResp.Body)
 	}
 	if saved["base_url"] != "https://token-plan.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1" {
 		t.Fatalf("saved base_url = %v", saved["base_url"])
@@ -88,8 +101,14 @@ func TestAuthProviderLoginFlowSaveAndParse(t *testing.T) {
 	if auth.Metadata["auth_kind"] != "apikey" || auth.Metadata["plan_type"] != "token_plan" || auth.Metadata["region"] != "ap-southeast-1" {
 		t.Fatalf("metadata = %#v", auth.Metadata)
 	}
+	if _, exists := auth.Metadata["oauth_connected"]; exists {
+		t.Fatalf("oauth metadata must not exist: %#v", auth.Metadata)
+	}
 	if !bytes.Contains(auth.StorageJSON, []byte(`"api_key":"sk-sp-test-key-123456"`)) {
 		t.Fatalf("storage missing api key: %s", auth.StorageJSON)
+	}
+	if bytes.Contains(auth.StorageJSON, []byte("oauth_")) {
+		t.Fatalf("storage must not contain oauth fields: %s", auth.StorageJSON)
 	}
 
 	// The generated storage must load through the plugin parser like a manual auth file.

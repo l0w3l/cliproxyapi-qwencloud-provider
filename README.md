@@ -2,25 +2,27 @@
 
 English | [Русский](README.ru.md)
 
-Provider plugin for QwenCloud and Alibaba Cloud Model Studio (Bailian), with
-Token Plan and PAYG API keys. Provider, executor and model namespace: `qwencloud`.
+API-key provider plugin for QwenCloud and Alibaba Cloud Model Studio (Bailian).
+Provider, executor and model namespace: `qwencloud`. No OAuth or browser login.
 
 Release/store plugin ID: `qwencloud-apikey` (the `qwencloud` ID is already used
 in the official CLIProxyAPI plugin store).
 
 ## Features
 
-- **AI Providers connect flow**: local `127.0.0.1` login page for API keys; no browser OAuth app required.
-- **Automatic official endpoints**: `sk-sp-*` → Token Plan endpoint, `sk-*` / `sk-ws-*` → regional DashScope endpoint; region and custom base URL supported.
-- **Official Token Plan quota**: optional QwenCloud account device-flow link; shows tier, remaining days, 5-hour / weekly / monthly usage and reset times in Quota Management.
-- **Live model catalog**: Token Plan cs-data catalog (`listTokenPlanModels`) with edition and capability filters, cached and falling back to static data; PAYG optional live URL + static fallback.
+- **API key only**: PAYG (`sk-`, `sk-ws-`) and Token Plan (`sk-sp-`) keys; no OAuth/device flow.
+- **AI Providers connect page**: served by CLIProxyAPI itself at
+  `/v0/resource/plugins/qwencloud-apikey/login`; works through local and remote Management UI.
+- **Automatic official endpoints**: `sk-sp-*` → Token Plan endpoint; `sk-*` / `sk-ws-*` → regional DashScope endpoint; region and custom base URL supported.
+- **Full live model catalog**: `GET <base_url>/models` with the API key for both Token Plan and PAYG, plus Token Plan metadata from the public cs-data catalog, last-good cache and static fallback.
 - **Reasoning support**: normalized thinking fields; `reasoning_content` preserved in JSON and SSE.
+- **Local usage limits**: per-auth request/token counters shown in Quota Management, with optional configured limits.
 - **Safe errors**: upstream failures mapped without leaking response bodies.
 
 ## Requirements
 
 - Go 1.26.11+, CGO, C compiler.
-- CLIProxyAPI v8.0.62+ (v8.0.49+ ABI; v8.0.62+ for credential-scoped 429 errors).
+- CLIProxyAPI v8.0.62+ (v8.0.49+ ABI).
 - Release builds: Linux `amd64`, `arm64`.
 
 ## Build and install
@@ -47,17 +49,18 @@ The `plugins.configs` key must match the library filename without `.so`.
 
 ## Connect an account
 
-1. Open CLIProxyAPI Management UI → **AI Providers** (or **Login Providers**).
-2. Click **QwenCloud / Alibaba Cloud (Token Plan)**.
-3. Paste the API key:
+1. Open CLIProxyAPI Management UI → **AI Providers**.
+2. Click **QwenCloud / Alibaba Cloud**.
+3. Click **Open link** — the API-key page is served by CLIProxyAPI on the same origin,
+   so it also works through a remote connection or port forward.
+4. Paste the API key:
    - `sk-sp-...` — Token Plan;
    - `sk-...` / `sk-ws-...` — PAYG.
-   The official endpoint is selected automatically; region, edition (`PERSONAL` / `TEAM`), label and optional custom base URL can be set.
-4. Optional: click **Connect account for quota**, approve the device login, and wait for **Connected**.
-5. Click **Save & Finish**. The auth appears in Auth Files and models become available as `qwencloud/<model>`.
+   Region, edition (`PERSONAL` / `TEAM`), label and optional custom base URL can be set.
+5. Click **Save & Finish**.
 
-Example endpoint preview (Singapore, Token Plan):
-`https://token-plan.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1`.
+The page saves the credential through the Management API. If the browser does not have
+the remembered CLIProxyAPI management key, the page asks for it once.
 
 Endpoint selection:
 
@@ -89,9 +92,7 @@ Auth files still work and use `type: qwencloud`:
 
 Optional fields: `base_url`, `excluded_models`, `quota_limits`, `enable_thinking`,
 `reasoning_effort`, `thinking_budget`, `preserve_thinking`, `proxy_url`,
-`weight`, `priority`. Login-created files also store optional
-`oauth_access_token`, `oauth_refresh_token`, `oauth_expires_at`,
-`oauth_client_id`, `email`, `aliyun_id` for official quota.
+`weight`, `priority`.
 
 An explicit `plan_type` must match the key prefix unless `base_url` is set.
 
@@ -106,16 +107,16 @@ Fields under `plugins.configs.qwencloud-apikey`:
 | `region` | `ap-southeast-1` | Default region. |
 | `payg_base_url` | empty (auto by region) | PAYG base URL override; supports `{region}`. |
 | `token_plan_base_url` | `https://token-plan.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1` | Token Plan base URL. |
-| `token_plan_catalog_url` | cs-data endpoint | Token Plan model catalog URL. |
-| `payg_models_url` | empty | Optional PAYG model-list URL; supports `{region}`. |
+| `token_plan_catalog_url` | cs-data endpoint | Public Token Plan catalog used for metadata and fallback. |
+| `payg_models_url` | empty | Optional PAYG model-list URL override; empty uses `<base_url>/models`. Supports `{region}`. |
 | `refresh_ttl` | `10m` | Model catalog cache TTL. |
 | `fetch_timeout` | `15s` | Catalog fetch timeout. |
 | `static_fallback` | `true` | Use static catalog on live-fetch failure. |
 | `excluded_models` | `[]` | Global glob exclusions. |
 | `model_overrides` | `{}` | `display_name`, `context_length`, `max_completion_tokens`. |
-| `quota.enabled` | `true` | Enable Quota Provider. |
+| `quota.enabled` | `true` | Enable local accounting and Quota Provider. |
 | `quota.cache_ttl` | `60s` | Quota response cache TTL. |
-| `quota.limits` | `{}` | Local fallback limits for `5h`, `daily`, `weekly`, `monthly`. |
+| `quota.limits` | `{}` | Local limits for `5h`, `daily`, `weekly`, `monthly` (`requests`, `tokens`). |
 | `thinking.*` | unset | Defaults: `enable_thinking`, `reasoning_effort`, `thinking_budget`, `preserve_thinking`. |
 
 Unknown fields are rejected. URLs must be HTTPS except loopback HTTP.
@@ -125,15 +126,17 @@ Unknown fields are rejected. URLs must be HTTPS except loopback HTTP.
 Models are exposed as `qwencloud/<model>` (for example `qwencloud/qwen3.8-max`).
 One leading `qwencloud/` prefix is removed before the upstream request.
 
-- Token Plan: live cs-data catalog with pagination, success checks, `TG` filter, edition filter, cache and last-good/static fallback.
-- PAYG: live list when `payg_models_url` is set; otherwise static catalog.
-- `PERSONAL` excludes Team-only models.
+- Token Plan: live `GET <base_url>/models` with the API key; metadata merged from the public
+  `listTokenPlanModels` catalog; falls back to the catalog, then static catalog.
+- PAYG: live `GET <base_url>/models` with the API key; optional `payg_models_url` override;
+  falls back to static catalog.
+- `PERSONAL` edition excludes Team-only static models.
 - `excluded_models` and `model_overrides` apply to both plans.
 
 ## Reasoning
 
 - `reasoning_effort` and `thinking_budget` are mutually exclusive; `enable_thinking` is set consistently.
-- `effort: none` disables thinking, except thinking-only models where explicit disable is stripped.
+- `effort: none` disables thinking, except on thinking-only models where explicit disable is stripped.
 - Explicit request `enable_thinking:false` wins over defaults and effort; explicit effort/budget wins over a default `enable_thinking:false`.
 - Effort aliases: `qwen4-max` → `low`/`high`/`xhigh`; `qwen3.8-max` → `low`/`medium`/`xhigh`; `glm-5.4` → `low`/`high`/`max`.
 - Streaming requests get `stream_options.include_usage:true` when missing.
@@ -141,26 +144,32 @@ One leading `qwencloud/` prefix is removed before the upstream request.
 
 ## Quotas
 
-- **Official Token Plan quota** (login page → Connect account): subscription/tier, remaining days, and 5-hour / weekly / monthly usage from QwenCloud cs-data endpoints, using `GenerateCLIAccessToken` and the stored device-flow token.
-- **Local fallback** (no account linked, expired token, or official fetch failure): per-auth request/token counters and configured `quota.limits`, in fixed UTC `5h` blocks, UTC day, UTC week (Monday), UTC month.
-- Official quota bars use canonical `5h`, `weekly`, `monthly` windows; local stats live in memory and reset on restart or plugin reload.
+QwenCloud/Alibaba Cloud quota endpoints are console/account endpoints and do not accept
+the `sk-*` / `sk-sp-*` API key. This plugin therefore shows local process usage only:
+
+- Counters are per auth ID (`AuthID`, falling back to `AuthIndex`).
+- Windows: fixed UTC `5h` blocks, UTC day, UTC week starting Monday, UTC month.
+- With `quota.limits` or per-auth `quota_limits` set, buckets show remaining fraction and reset time;
+  without limits, summary metrics are shown.
+- Failed calls count as a request with zero tokens.
+- Counters live in memory and reset on restart or plugin reload.
 
 ## Plugin store
 
-Version: `0.2.1` (tag `v0.2.1`).
+Version: `0.3.0` (tag `v0.3.0`).
 
 Release assets required by the store installer:
 
 ```text
-qwencloud-apikey_0.2.1_linux_amd64.zip
-qwencloud-apikey_0.2.1_linux_arm64.zip
+qwencloud-apikey_0.3.0_linux_amd64.zip
+qwencloud-apikey_0.3.0_linux_arm64.zip
 checksums.txt
 ```
 
 Each zip contains `qwencloud-apikey.so` at its root; `checksums.txt` uses
 `sha256sum` format. Tag `v*` triggers `.github/workflows/release.yml`.
 
-Local packaging: `./scripts/build-release.sh 0.2.1` (or with explicit targets).
+Local packaging: `./scripts/build-release.sh 0.3.0` (or with explicit targets).
 
 Custom store source (immediate):
 
@@ -173,7 +182,7 @@ plugins:
 
 Official store submission: publish the GitHub release, fork
 `router-for-me/CLIProxyAPI-Plugins-Store`, add the entry from `registry.json`
-to its `plugins` array, and open a PR with the repository URL, tag `v0.2.1`,
+to its `plugins` array, and open a PR with the repository URL, tag `v0.3.0`,
 and asset links.
 
 ## Tests

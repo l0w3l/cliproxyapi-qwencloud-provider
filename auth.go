@@ -29,13 +29,6 @@ type authConfig struct {
 	Excluded      []string
 	Thinking      thinkingDefaults
 	QuotaLimits   map[string]LimitSpec
-
-	OAuthAccessToken  string
-	OAuthRefreshToken string
-	OAuthExpiresAt    string
-	OAuthClientID     string
-	Email             string
-	AliyunID          string
 }
 
 func authError(message string) error {
@@ -185,29 +178,17 @@ func parseAuthConfig(cfg *config, storage []byte, metadata map[string]any) (*aut
 			}
 		}
 	}
-	oauthToken, _, _ := authString(fields, "oauth_access_token")
-	oauthRefresh, _, _ := authString(fields, "oauth_refresh_token")
-	oauthExpires, _, _ := authString(fields, "oauth_expires_at")
-	oauthClientID, _, _ := authString(fields, "oauth_client_id")
-	email, _, _ := authString(fields, "email")
-	aliyunID, _, _ := authString(fields, "aliyun_id")
 	ac := &authConfig{
-		APIKey:            apiKey,
-		Plan:              plan,
-		Region:            region,
-		BaseURL:           resolvedBase,
-		CustomBaseURL:     customBase != "",
-		Edition:           edition,
-		Label:             label,
-		Excluded:          excluded,
-		Thinking:          thinking,
-		QuotaLimits:       quotaLimits,
-		OAuthAccessToken:  oauthToken,
-		OAuthRefreshToken: oauthRefresh,
-		OAuthExpiresAt:    oauthExpires,
-		OAuthClientID:     oauthClientID,
-		Email:             email,
-		AliyunID:          aliyunID,
+		APIKey:        apiKey,
+		Plan:          plan,
+		Region:        region,
+		BaseURL:       resolvedBase,
+		CustomBaseURL: customBase != "",
+		Edition:       edition,
+		Label:         label,
+		Excluded:      excluded,
+		Thinking:      thinking,
+		QuotaLimits:   quotaLimits,
 	}
 	if err := validateEndpointURL(ac.BaseURL, false, false); err != nil {
 		return nil, authError("resolved base_url is invalid")

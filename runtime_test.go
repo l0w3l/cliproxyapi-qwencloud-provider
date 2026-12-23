@@ -43,6 +43,7 @@ func TestRuntimeRegistrationAndStaticDispatch(t *testing.T) {
 			Executor  bool `json:"executor"`
 			Quota     bool `json:"quota_provider"`
 			Usage     bool `json:"usage_plugin"`
+			Mgmt      bool `json:"management_api"`
 		} `json:"capabilities"`
 	}
 	if err := json.Unmarshal(env.Result, &reg); err != nil {
@@ -54,7 +55,7 @@ func TestRuntimeRegistrationAndStaticDispatch(t *testing.T) {
 	if reg.Metadata.Name == "" || reg.Metadata.Name == providerID || reg.Metadata.Author != "l0w3l" || reg.Metadata.GitHubRepository == "" {
 		t.Fatalf("metadata = %#v", reg.Metadata)
 	}
-	if !reg.Capabilities.Auth || !reg.Capabilities.Models || !reg.Capabilities.Registrar || !reg.Capabilities.Executor || !reg.Capabilities.Quota || !reg.Capabilities.Usage {
+	if !reg.Capabilities.Auth || !reg.Capabilities.Models || !reg.Capabilities.Registrar || !reg.Capabilities.Executor || !reg.Capabilities.Quota || !reg.Capabilities.Usage || !reg.Capabilities.Mgmt {
 		t.Fatalf("capabilities = %#v", reg.Capabilities)
 	}
 
@@ -82,7 +83,7 @@ func TestRuntimeRegistrationAndStaticDispatch(t *testing.T) {
 	if err := json.Unmarshal(startEnv.Result, &started); err != nil {
 		t.Fatal(err)
 	}
-	if started.Provider != providerID || !strings.HasPrefix(started.URL, "http://127.0.0.1:") || started.State == "" || started.ExpiresAt.IsZero() {
+	if started.Provider != providerID || !strings.HasPrefix(started.URL, "/v0/resource/plugins/") || started.State == "" || started.ExpiresAt.IsZero() {
 		t.Fatalf("login start response = %#v", started)
 	}
 	pollRaw, _ := json.Marshal(pluginapi.AuthLoginPollRequest{Provider: providerID, State: started.State})

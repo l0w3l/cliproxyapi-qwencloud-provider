@@ -2,24 +2,26 @@
 
 [English](README.md) | Русский
 
-Плагин для QwenCloud и Alibaba Cloud Model Studio (Bailian) с ключами Token Plan
-и PAYG. Провайдер, executor и namespace моделей: `qwencloud`.
+API-key плагин для QwenCloud и Alibaba Cloud Model Studio (Bailian).
+Провайдер, executor и namespace моделей: `qwencloud`. OAuth и браузерного входа нет.
 
 ID плагина в релизах и магазине: `qwencloud-apikey` (ID `qwencloud` уже занят).
 
 ## Возможности
 
-- **Подключение в AI Providers**: локальная страница входа на `127.0.0.1` для API-ключа.
-- **Официальные эндпоинты автоматически**: `sk-sp-*` → Token Plan, `sk-*` / `sk-ws-*` → региональный DashScope; регион и свой `base_url` поддерживаются.
-- **Официальная квота Token Plan**: опциональная привязка аккаунта QwenCloud через device flow; в Quota Management показываются тариф, оставшиеся дни, usage за 5 часов / неделю / месяц и время сброса.
-- **Живой каталог моделей**: Token Plan cs-data (`listTokenPlanModels`) с фильтрами edition и capabilities, кешем и статическим fallback; PAYG — опциональный живой URL + статический fallback.
+- **Только API-ключ**: PAYG (`sk-`, `sk-ws-`) и Token Plan (`sk-sp-`); без OAuth/device flow.
+- **Страница подключения в AI Providers**: отдаётся самим CLIProxyAPI по
+  `/v0/resource/plugins/qwencloud-apikey/login`; работает и локально, и через удалённый UI.
+- **Официальные эндпоинты автоматически**: `sk-sp-*` → Token Plan; `sk-*` / `sk-ws-*` → региональный DashScope; регион и свой `base_url` поддерживаются.
+- **Полный живой каталог моделей**: `GET <base_url>/models` с API-ключом для Token Plan и PAYG, метаданные Token Plan из публичного cs-data каталога, last-good кеш и статический fallback.
 - **Reasoning**: нормализация thinking-полей; `reasoning_content` сохраняется в JSON и SSE.
+- **Локальные лимиты**: счётчики запросов/токенов по auth в Quota Management и опциональные настроенные лимиты.
 - **Безопасные ошибки**: ошибки upstream без утечки тел ответов.
 
 ## Требования
 
 - Go 1.26.11+, CGO, C-компилятор.
-- CLIProxyAPI v8.0.62+ (ABI с v8.0.49; для credential-scoped 429 нужен v8.0.62+).
+- CLIProxyAPI v8.0.62+ (ABI с v8.0.49).
 - Релизы: Linux `amd64`, `arm64`.
 
 ## Сборка и установка
@@ -45,17 +47,18 @@ plugins:
 
 ## Подключение аккаунта
 
-1. Откройте Management UI CLIProxyAPI → **AI Providers** (или **Login Providers**).
-2. Нажмите **QwenCloud / Alibaba Cloud (Token Plan)**.
-3. Вставьте API-ключ:
+1. Откройте Management UI CLIProxyAPI → **AI Providers**.
+2. Нажмите **QwenCloud / Alibaba Cloud**.
+3. Нажмите **Open link** — страница API-ключа отдаётся самим CLIProxyAPI на том же origin,
+   поэтому работает через удалённое подключение или проброс портов.
+4. Вставьте API-ключ:
    - `sk-sp-...` — Token Plan;
    - `sk-...` / `sk-ws-...` — PAYG.
-   Официальный endpoint выбирается автоматически; можно задать регион, edition (`PERSONAL` / `TEAM`), метку и свой base URL.
-4. Опционально: **Connect account for quota** → подтвердите вход по ссылке → дождитесь **Connected**.
-5. Нажмите **Save & Finish**. Auth появится в Auth Files, модели — как `qwencloud/<model>`.
+   Можно задать регион, edition (`PERSONAL` / `TEAM`), метку и свой base URL.
+5. Нажмите **Save & Finish**.
 
-Пример endpoint (Singapore, Token Plan):
-`https://token-plan.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1`.
+Страница сохраняет credential через Management API. Если в браузере нет сохранённого
+management-ключа CLIProxyAPI, страница попросит его один раз.
 
 Выбор endpoint:
 
@@ -87,9 +90,7 @@ Auth-файлы с `type: qwencloud` по-прежнему работают:
 
 Доп. поля: `base_url`, `excluded_models`, `quota_limits`, `enable_thinking`,
 `reasoning_effort`, `thinking_budget`, `preserve_thinking`, `proxy_url`,
-`weight`, `priority`. Файлы из AI Providers также хранят
-`oauth_access_token`, `oauth_refresh_token`, `oauth_expires_at`,
-`oauth_client_id`, `email`, `aliyun_id` для официальной квоты.
+`weight`, `priority`.
 
 Явный `plan_type` должен совпадать с префиксом ключа, если не задан `base_url`.
 
@@ -104,28 +105,30 @@ Auth-файлы с `type: qwencloud` по-прежнему работают:
 | `region` | `ap-southeast-1` | Регион по умолчанию. |
 | `payg_base_url` | пусто (auto по региону) | Переопределение PAYG URL; поддерживает `{region}`. |
 | `token_plan_base_url` | `https://token-plan.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1` | Базовый URL Token Plan. |
-| `token_plan_catalog_url` | cs-data endpoint | URL каталога моделей Token Plan. |
-| `payg_models_url` | пусто | Необязательный URL списка PAYG-моделей; поддерживает `{region}`. |
+| `token_plan_catalog_url` | cs-data endpoint | Публичный каталог Token Plan для метаданных и fallback. |
+| `payg_models_url` | пусто | Необязательный URL списка PAYG-моделей; пусто → `<base_url>/models`. Поддерживает `{region}`. |
 | `refresh_ttl` | `10m` | TTL кеша каталога моделей. |
 | `fetch_timeout` | `15s` | Таймаут запроса каталога. |
 | `static_fallback` | `true` | Статический каталог при сбое живого. |
 | `excluded_models` | `[]` | Глобальные glob-исключения. |
 | `model_overrides` | `{}` | `display_name`, `context_length`, `max_completion_tokens`. |
-| `quota.enabled` | `true` | Включение Quota Provider. |
+| `quota.enabled` | `true` | Локальный учёт и Quota Provider. |
 | `quota.cache_ttl` | `60s` | TTL кеша квоты. |
-| `quota.limits` | `{}` | Локальные лимиты fallback для `5h`, `daily`, `weekly`, `monthly`. |
+| `quota.limits` | `{}` | Локальные лимиты для `5h`, `daily`, `weekly`, `monthly` (`requests`, `tokens`). |
 | `thinking.*` | не задано | Дефолты: `enable_thinking`, `reasoning_effort`, `thinking_budget`, `preserve_thinking`. |
 
 Неизвестные поля отклоняются. URL должны быть HTTPS, кроме loopback HTTP.
 
 ## Модели
 
-Модели доступны как `qwencloud/<model>` (например, `qwencloud/qwen3.8-max`).
+Модели доступны как `qwencloud/<model>` (например `qwencloud/qwen3.8-max`).
 Перед upstream-запросом снимается один префикс `qwencloud/`.
 
-- Token Plan: живой каталог cs-data с пагинацией, проверкой успеха, фильтрами `TG` и edition, кешем и fallback на last-good/статический список.
-- PAYG: живой список при заданном `payg_models_url`, иначе статический каталог.
-- `PERSONAL` исключает Team-only модели.
+- Token Plan: живой `GET <base_url>/models` с API-ключом; метаданные из публичного
+  `listTokenPlanModels`; fallback на каталог, затем статический список.
+- PAYG: живой `GET <base_url>/models` с API-ключом; опциональный `payg_models_url`;
+  fallback на статический каталог.
+- `PERSONAL` исключает Team-only статические модели.
 - `excluded_models` и `model_overrides` применяются к обоим тарифам.
 
 ## Reasoning
@@ -139,26 +142,32 @@ Auth-файлы с `type: qwencloud` по-прежнему работают:
 
 ## Квоты
 
-- **Официальная квота Token Plan** (страница входа → Connect account): тариф, оставшиеся дни и usage за 5 часов / неделю / месяц из cs-data QwenCloud через `GenerateCLIAccessToken` и сохранённый device-flow токен.
-- **Локальный fallback** (аккаунт не привязан, токен истёк или официальный запрос не удался): счётчики запросов/токенов по auth и `quota.limits`, окна UTC `5h`, день, неделя с понедельника, месяц.
-- Официальные окна используют `5h`, `weekly`, `monthly`; локальная статистика живёт в памяти и сбрасывается при перезапуске/перезагрузке плагина.
+Эндпоинты квот QwenCloud/Alibaba Cloud — консольные/аккаунтные и не принимают
+API-ключ `sk-*` / `sk-sp-*`. Поэтому плагин показывает только локальную статистику процесса:
+
+- Счётчики по auth ID (`AuthID`, затем `AuthIndex`).
+- Окна: фиксированные 5-часовые блоки UTC, день UTC, неделя UTC с понедельника, месяц UTC.
+- При заданных `quota.limits` или `quota_limits` показываются buckets с остатком и временем сброса;
+  без лимитов — summary-метрики.
+- Неуспешные вызовы учитываются как запрос с нулём токенов.
+- Счётчики живут в памяти и сбрасываются при перезапуске или перезагрузке плагина.
 
 ## Магазин плагинов
 
-Версия: `0.2.1` (тег `v0.2.1`).
+Версия: `0.3.0` (тег `v0.3.0`).
 
 Ассеты GitHub Release:
 
 ```text
-qwencloud-apikey_0.2.1_linux_amd64.zip
-qwencloud-apikey_0.2.1_linux_arm64.zip
+qwencloud-apikey_0.3.0_linux_amd64.zip
+qwencloud-apikey_0.3.0_linux_arm64.zip
 checksums.txt
 ```
 
 В корне zip — `qwencloud-apikey.so`; `checksums.txt` в формате `sha256sum`.
 Workflow `.github/workflows/release.yml` запускается по тегу `v*`.
 
-Локальная упаковка: `./scripts/build-release.sh 0.2.1`.
+Локальная упаковка: `./scripts/build-release.sh 0.3.0`.
 
 Свой источник магазина (работает сразу):
 
@@ -171,7 +180,7 @@ plugins:
 
 Официальный магазин: опубликуйте GitHub release, форкните
 `router-for-me/CLIProxyAPI-Plugins-Store`, добавьте запись из `registry.json`
-в массив `plugins` и откройте PR с URL репозитория, тегом `v0.2.1` и ссылками на ассеты.
+в массив `plugins` и откройте PR с URL репозитория, тегом `v0.3.0` и ссылками на ассеты.
 
 ## Проверка
 

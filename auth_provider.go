@@ -22,8 +22,9 @@ import (
 type authProvider struct {
 	cfg *config
 
-	mu     sync.Mutex
-	logins map[string]*loginSession
+	mu               sync.Mutex
+	logins           map[string]*loginSession
+	resourceBasePath func() string
 }
 
 func newAuthProvider(cfg *config) *authProvider {
@@ -76,9 +77,6 @@ func authDisplayLabel(ac *authConfig, key string) string {
 	if ac.Plan == planTokenPlan {
 		plan = "Token Plan"
 	}
-	if who := firstNonEmptyString(ac.Email, ac.AliyunID); who != "" {
-		return fmt.Sprintf("QwenCloud %s (%s)", plan, who)
-	}
 	return fmt.Sprintf("QwenCloud %s (%s)", plan, keyShortHash(key)[:6])
 }
 
@@ -105,6 +103,10 @@ func authDataFromFields(cfg *config, fields map[string]any, id, fileName string,
 	}
 	storage := make(map[string]any, len(fields))
 	for k, v := range fields {
+		switch k {
+		case "oauth_access_token", "oauth_refresh_token", "oauth_expires_at", "oauth_client_id":
+			continue
+		}
 		storage[k] = v
 	}
 	storage["type"] = providerID
@@ -140,14 +142,13 @@ func authDataFromFields(cfg *config, fields map[string]any, id, fileName string,
 	}
 
 	meta := map[string]any{
-		"type":            providerID,
-		"auth_kind":       "apikey",
-		"plan_type":       string(ac.Plan),
-		"base_url":        ac.BaseURL,
-		"region":          ac.Region,
-		"edition":         ac.Edition,
-		"oauth_connected": ac.OAuthAccessToken != "",
-		"disabled":        disabled,
+		"type":      providerID,
+		"auth_kind": "apikey",
+		"plan_type": string(ac.Plan),
+		"base_url":  ac.BaseURL,
+		"region":    ac.Region,
+		"edition":   ac.Edition,
+		"disabled":  disabled,
 	}
 	if ac.Label != "" {
 		meta["label"] = ac.Label
@@ -157,12 +158,6 @@ func authDataFromFields(cfg *config, fields map[string]any, id, fileName string,
 	}
 	if proxyURL != "" {
 		meta["proxy_url"] = proxyURL
-	}
-	if ac.Email != "" {
-		meta["email"] = ac.Email
-	}
-	if ac.AliyunID != "" {
-		meta["aliyun_id"] = ac.AliyunID
 	}
 	for _, name := range []string{"weight", "priority"} {
 		if v, ok := attributes[name]; ok {
@@ -241,13 +236,6 @@ func (a *authProvider) RefreshAuth(_ context.Context, req pluginapi.AuthRefreshR
 	meta["base_url"] = ac.BaseURL
 	meta["region"] = ac.Region
 	meta["edition"] = ac.Edition
-	meta["oauth_connected"] = ac.OAuthAccessToken != ""
-	if ac.Email != "" {
-		meta["email"] = ac.Email
-	}
-	if ac.AliyunID != "" {
-		meta["aliyun_id"] = ac.AliyunID
-	}
 	attrs := make(map[string]string, len(req.Attributes)+2)
 	for k, v := range req.Attributes {
 		attrs[k] = v

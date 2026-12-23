@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"strings"
 	"sync"
 
 	providerkit "github.com/TogetherWeOwn/cliproxy-provider-kit"
@@ -27,8 +28,9 @@ type instance struct {
 }
 
 type plugin struct {
-	mu   sync.RWMutex
-	inst *instance
+	mu               sync.RWMutex
+	inst             *instance
+	resourceBasePath string
 }
 
 func (p *plugin) current() (*instance, error) {
@@ -45,15 +47,15 @@ func makePlugin(host providerkit.Caller) (*providerkit.Runtime, error) {
 	p := &plugin{}
 	def := providerkit.Definition{
 		Metadata: pluginapi.Metadata{
-			Name:             "QwenCloud / Alibaba Cloud (Token Plan)",
+			Name:             "QwenCloud / Alibaba Cloud",
 			Version:          providerVersion,
 			Author:           "l0w3l",
 			GitHubRepository: "https://github.com/l0w3l/cliproxyapi-qwencloud-provider",
 			ConfigFields: []pluginapi.ConfigField{
-				{Name: "region", Type: pluginapi.ConfigFieldTypeString, Default: defaultRegion, Description: "Default region for auth files and control-plane requests."},
+				{Name: "region", Type: pluginapi.ConfigFieldTypeString, Default: defaultRegion, Description: "Default region for auth files and API endpoints."},
 				{Name: "payg_base_url", Type: pluginapi.ConfigFieldTypeString, Default: "", Description: "Optional PAYG base URL; empty selects the official regional endpoint."},
 				{Name: "token_plan_base_url", Type: pluginapi.ConfigFieldTypeString, Default: defaultTokenPlanBaseURL, Description: "Token Plan OpenAI-compatible base URL."},
-				{Name: "payg_models_url", Type: pluginapi.ConfigFieldTypeString, Default: "", Description: "Optional live PAYG model-list URL."},
+				{Name: "payg_models_url", Type: pluginapi.ConfigFieldTypeString, Default: "", Description: "Optional PAYG model-list URL; empty uses the configured base URL /models."},
 			},
 		},
 		ModelNamespace: modelNamespace,
@@ -67,6 +69,11 @@ func makePlugin(host providerkit.Caller) (*providerkit.Runtime, error) {
 			next.executor = newExecutor(cfg)
 			next.quota = newQuotaProvider(cfg, nil)
 			next.auth = newAuthProvider(cfg)
+			next.auth.resourceBasePath = func() string {
+				p.mu.RLock()
+				defer p.mu.RUnlock()
+				return p.resourceBasePath
+			}
 			p.mu.Lock()
 			previous := p.inst
 			p.inst = next
@@ -87,6 +94,7 @@ func makePlugin(host providerkit.Caller) (*providerkit.Runtime, error) {
 		ConfigEquivalent: configsEquivalent,
 		Capabilities: pluginapi.Capabilities{
 			AuthProvider:          p,
+			ManagementAPI:         p,
 			ModelRegistrar:        p,
 			ModelProvider:         p,
 			Executor:              p,
@@ -169,6 +177,25 @@ func (p *plugin) RefreshAuth(ctx context.Context, req pluginapi.AuthRefreshReque
 	return inst.auth.RefreshAuth(ctx, req)
 }
 
+func (p *plugin) RegisterManagement(ctx context.Context, req pluginapi.ManagementRegistrationRequest) (pluginapi.ManagementRegistrationResponse, error) {
+	p.mu.Lock()
+	p.resourceBasePath = strings.TrimSpace(req.ResourceBasePath)
+	p.mu.Unlock()
+	inst, err := p.current()
+	if err != nil {
+		return pluginapi.ManagementRegistrationResponse{}, err
+	}
+	return inst.auth.RegisterManagement(ctx, req)
+}
+
+func (p *plugin) HandleManagement(ctx context.Context, req pluginapi.ManagementRequest) (pluginapi.ManagementResponse, error) {
+	inst, err := p.current()
+	if err != nil {
+		return pluginapi.ManagementResponse{}, err
+	}
+	return inst.auth.HandleManagement(ctx, req)
+}
+
 func (p *plugin) Execute(ctx context.Context, req pluginapi.ExecutorRequest) (pluginapi.ExecutorResponse, error) {
 	inst, err := p.current()
 	if err != nil {
@@ -238,6 +265,8 @@ func (p *plugin) HandleUsage(ctx context.Context, record pluginapi.UsageRecord) 
 // QuotaIdentifier satisfies neither SDK interface directly; plugin implements
 // Identifier() for both the executor and quota provider.
 var _ pluginapi.AuthProvider = (*plugin)(nil)
+var _ pluginapi.ManagementAPI = (*plugin)(nil)
+var _ pluginapi.ManagementHandler = (*plugin)(nil)
 var _ pluginapi.ModelRegistrar = (*plugin)(nil)
 var _ pluginapi.ModelProvider = (*plugin)(nil)
 var _ pluginapi.ProviderExecutor = (*plugin)(nil)

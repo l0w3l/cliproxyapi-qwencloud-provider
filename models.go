@@ -45,6 +45,14 @@ var staticTokenPlanIDs = []string{
 	"glm-5.1",
 	"kimi-k2.7-code",
 	"decision-model",
+	"wan2.7-image",
+	"wan2.7-image-pro",
+	"qwen-image-3.0-pro",
+	"wan3.0-video",
+	"qwen-audio-3.0-tts-plus",
+	"qwen-audio-3.0-asr-flash",
+	"qwen-audio-3.0-realtime-plus",
+	"happywan",
 }
 
 var tokenPlanTeamOnly = map[string]bool{
@@ -260,8 +268,20 @@ func modalitiesForModel(id string) ([]string, []string) {
 
 func modelLimitsForID(id string) (contextLength, maxCompletion int64) {
 	switch strings.ToLower(id) {
+	case "qwen4-max":
+		return 1000000, 262144
+	case "auto":
+		return 1000000, 393216
 	case "qwen3.8-max", "qwen3.8-max-0902", "qwen3.8-flash":
-		return 1000000, 0
+		return 1000000, 131072
+	case "qwen3.7-max", "qwen3.7-max-2026-05-17", "qwen3.7-max-2026-05-20", "qwen3.7-max-2026-06-08", "qwen3.7-max-preview", "qwen3.7-plus", "qwen3.7-plus-2026-05-26":
+		return 1000000, 65536
+	case "deepseek-v4.1-flash", "deepseek-v4.1-flash-1017", "deepseek-v4.1-flash-1214", "deepseek-v4-pro", "deepseek-v4-pro-0813", "deepseek-v4-flash-0731":
+		return 1000000, 65536
+	case "glm-5.4":
+		return 1048576, 131072
+	case "glm-5.3", "glm-5.2":
+		return 202752, 16384
 	case "qwen-vl-ocr", "qwen-vl-ocr-2025-11-20":
 		return 38192, 8192
 	default:
@@ -417,11 +437,25 @@ func newModelsProvider(cfg *config) *modelsProvider {
 		if err != nil {
 			return nil, err
 		}
-		key := "tp\x00" + auth.Edition + "\x00" + auth.Region + "\x00" + cfg.TokenPlanCatalogURL
+		modelsURL := modelsURLFromBase(auth.BaseURL)
+		digest := sha256.Sum256([]byte(auth.APIKey))
+		key := "tp\x00" + auth.Edition + "\x00" + auth.Region + "\x00" + cfg.TokenPlanCatalogURL + "\x00" + modelsURL + "\x00" + hex.EncodeToString(digest[:])
 		return tpCache.get(ctx, key, func() ([]pluginapi.ModelInfo, error) {
 			fctx, cancel := context.WithTimeout(ctx, cfg.FetchTimeout)
 			defer cancel()
-			return fetchTokenPlanModels(fctx, req.HTTPClient, cfg.TokenPlanCatalogURL, auth.Region, auth.Edition)
+			live, liveErr := fetchOpenAIModels(fctx, req.HTTPClient, modelsURL, auth.APIKey)
+			if liveErr == nil {
+				catalog, catErr := fetchTokenPlanModels(fctx, req.HTTPClient, cfg.TokenPlanCatalogURL, auth.Region, auth.Edition)
+				if catErr == nil {
+					live = mergeTokenPlanMetadata(live, catalog)
+				}
+				return live, nil
+			}
+			catalog, catErr := fetchTokenPlanModels(fctx, req.HTTPClient, cfg.TokenPlanCatalogURL, auth.Region, auth.Edition)
+			if catErr == nil {
+				return catalog, nil
+			}
+			return nil, liveErr
 		})
 	}
 	paygFetch := func(ctx context.Context, req pluginapi.AuthModelRequest) ([]pluginapi.ModelInfo, error) {
@@ -429,16 +463,16 @@ func newModelsProvider(cfg *config) *modelsProvider {
 		if err != nil {
 			return nil, err
 		}
-		if cfg.PaygModelsURL == "" {
-			return nil, modelsFetchError("PAYG live model discovery is not configured")
+		modelsURL := modelsURLFromBase(auth.BaseURL)
+		if cfg.PaygModelsURL != "" {
+			modelsURL = cfg.regionTemplate(cfg.PaygModelsURL, auth.Region)
 		}
-		modelsURL := cfg.regionTemplate(cfg.PaygModelsURL, auth.Region)
 		digest := sha256.Sum256([]byte(auth.APIKey))
 		key := "payg\x00" + auth.Region + "\x00" + modelsURL + "\x00" + hex.EncodeToString(digest[:])
 		return paygCache.get(ctx, key, func() ([]pluginapi.ModelInfo, error) {
 			fctx, cancel := context.WithTimeout(ctx, cfg.FetchTimeout)
 			defer cancel()
-			return fetchPaygModels(fctx, req.HTTPClient, modelsURL, auth.APIKey)
+			return fetchOpenAIModels(fctx, req.HTTPClient, modelsURL, auth.APIKey)
 		})
 	}
 
@@ -465,6 +499,69 @@ func newModelsProvider(cfg *config) *modelsProvider {
 		KeepContributorSiblings: true,
 	})
 	return &modelsProvider{cfg: cfg, tp: tp, payg: payg}
+}
+
+func modelsURLFromBase(baseURL string) string {
+	base := strings.TrimRight(strings.TrimSpace(baseURL), "/")
+	base = strings.TrimSuffix(base, "/chat/completions")
+	if strings.HasSuffix(base, "/models") {
+		return base
+	}
+	return base + "/models"
+}
+
+func mergeTokenPlanMetadata(live, catalog []pluginapi.ModelInfo) []pluginapi.ModelInfo {
+	byID := make(map[string]pluginapi.ModelInfo, len(catalog))
+	for _, m := range catalog {
+		byID[m.ID] = m
+	}
+	out := make([]pluginapi.ModelInfo, len(live))
+	for i, m := range live {
+		if cat, ok := byID[m.ID]; ok {
+			if cat.DisplayName != "" {
+				m.DisplayName = cat.DisplayName
+			}
+			if cat.Description != "" {
+				m.Description = cat.Description
+			}
+			if cat.OwnedBy != "" {
+				m.OwnedBy = cat.OwnedBy
+			}
+			if cat.ContextLength > 0 {
+				m.ContextLength = cat.ContextLength
+			}
+			if cat.MaxCompletionTokens > 0 {
+				m.MaxCompletionTokens = cat.MaxCompletionTokens
+			}
+			if cat.Thinking != nil {
+				m.Thinking = cat.Thinking
+			}
+			if len(cat.SupportedInputModalities) > 0 {
+				m.SupportedInputModalities = cat.SupportedInputModalities
+			}
+		}
+		out[i] = m
+	}
+	return out
+}
+
+func consoleSiteForRegion(region string) string {
+	switch strings.ToLower(strings.TrimSpace(region)) {
+	case "ap-southeast-1":
+		return "QWENCLOUD"
+	case "cn-beijing":
+		return "CN_BEIJING_QWENCLOUD"
+	case "us-east-1":
+		return "US_EAST_1_QWENCLOUD"
+	case "eu-central-1":
+		return "EU_CENTRAL_1_QWENCLOUD"
+	case "cn-hongkong":
+		return "CN_HONGKONG_QWENCLOUD"
+	case "ap-northeast-1":
+		return "AP_NORTHEAST_1_QWENCLOUD"
+	default:
+		return "QWENCLOUD"
+	}
 }
 
 func modelsFetchError(message string) error {
@@ -809,7 +906,7 @@ func containsString(list []string, want string) bool {
 	return false
 }
 
-func fetchPaygModels(ctx context.Context, client pluginapi.HostHTTPClient, endpoint, apiKey string) ([]pluginapi.ModelInfo, error) {
+func fetchOpenAIModels(ctx context.Context, client pluginapi.HostHTTPClient, endpoint, apiKey string) ([]pluginapi.ModelInfo, error) {
 	if client == nil {
 		return nil, modelsFetchError("model discovery client is unavailable")
 	}
@@ -876,6 +973,12 @@ func fetchPaygModels(ctx context.Context, client pluginapi.HostHTTPClient, endpo
 		if obj, ok := item.(map[string]any); ok {
 			if s, ok := obj["owned_by"].(string); ok && strings.TrimSpace(s) != "" {
 				m.OwnedBy = strings.TrimSpace(s)
+			}
+			if s, ok := obj["object"].(string); ok && strings.TrimSpace(s) != "" {
+				m.Object = strings.TrimSpace(s)
+			}
+			if n := firstPositiveInt(obj, "created"); n > 0 {
+				m.Created = n
 			}
 			if n := firstPositiveInt(obj, "context_length", "context_window", "max_context_tokens"); n > 0 {
 				m.ContextLength = n

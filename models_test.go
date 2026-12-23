@@ -21,7 +21,7 @@ func modelMap(models []pluginapi.ModelInfo) map[string]pluginapi.ModelInfo {
 	return out
 }
 
-func TestTokenPlanFetchParseNamespaceAndCache(t *testing.T) {
+func TestTokenPlanLiveFetchMetadataAndCache(t *testing.T) {
 	fixture, err := os.ReadFile("testdata/tokenplan-models.json")
 	if err != nil {
 		t.Fatal(err)
@@ -29,6 +29,20 @@ func TestTokenPlanFetchParseNamespaceAndCache(t *testing.T) {
 	cfg := mustConfig(t, "refresh_ttl: 1h\n")
 	storage := testAuthStorage(t, "sk-sp-test-fixture", nil)
 	fake := &fakeHTTPClient{do: func(_ context.Context, req pluginapi.HTTPRequest) (pluginapi.HTTPResponse, error) {
+		if req.Method == http.MethodGet {
+			if req.URL != "https://token-plan.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1/models" {
+				t.Errorf("models url = %s", req.URL)
+			}
+			if req.Headers.Get("Authorization") != "Bearer sk-sp-test-fixture" {
+				t.Errorf("authorization = %q", req.Headers.Get("Authorization"))
+			}
+			return pluginapi.HTTPResponse{StatusCode: 200, Body: []byte(`{"object":"list","data":[
+				{"id":"qwen4-max","object":"model","created":1781605418,"owned_by":"system"},
+				{"id":"qwen-audio-3.0-tts-plus","object":"model","created":1781605418,"owned_by":"system"},
+				{"id":"decision-model","object":"model","created":1781605418,"owned_by":"system"},
+				{"id":"auto","object":"model","created":1781605418,"owned_by":"system"}
+			]}`)}, nil
+		}
 		if req.Method != http.MethodPost {
 			t.Errorf("method = %s", req.Method)
 		}
@@ -75,20 +89,19 @@ func TestTokenPlanFetchParseNamespaceAndCache(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if fake.calls != 1 {
-		t.Fatalf("calls = %d, want 1", fake.calls)
+	if fake.calls != 2 {
+		t.Fatalf("calls = %d, want 2 (live + metadata catalog)", fake.calls)
 	}
-	if len(resp.Models) != 18 {
-		t.Fatalf("models = %d, want 18", len(resp.Models))
+	if len(resp.Models) != 4 {
+		t.Fatalf("models = %d, want 4", len(resp.Models))
 	}
 	providerkit.AssertModelNamespace(t, modelNamespace, resp.Models)
-	// Raw upstream ids (not namespaced) are what view lookup expects.
 	byUpstream := map[string]pluginapi.ModelInfo{}
 	for _, m := range resp.Models {
 		byUpstream[strings.TrimPrefix(m.ID, modelNamespace+"/")] = m
 	}
-	if _, ok := byUpstream["qwen-audio-3.0-tts-plus"]; ok {
-		t.Fatalf("non-TG model was not filtered out")
+	if _, ok := byUpstream["qwen-audio-3.0-tts-plus"]; !ok {
+		t.Fatalf("live non-chat model was not preserved in full model list")
 	}
 	q4 := byUpstream["qwen4-max"]
 	if q4.DisplayName != "Qwen4-Max" || q4.Thinking == nil {
@@ -106,13 +119,64 @@ func TestTokenPlanFetchParseNamespaceAndCache(t *testing.T) {
 	if byUpstream["auto"].Thinking == nil {
 		t.Fatalf("auto should advertise reasoning")
 	}
+	if q4.Created != 1781605418 || q4.OwnedBy != "qwen" {
+		t.Fatalf("live metadata = %#v", q4)
+	}
 
 	// Second call must be served from the plugin TTL cache, not the network.
 	if _, err := provider.ModelsForAuth(context.Background(), req); err != nil {
 		t.Fatal(err)
 	}
-	if fake.calls != 1 {
-		t.Fatalf("calls after cached model request = %d, want 1", fake.calls)
+	if fake.calls != 2 {
+		t.Fatalf("calls after cached model request = %d, want 2", fake.calls)
+	}
+}
+
+func TestTokenPlanCatalogFallbackAndPagination(t *testing.T) {
+	cfg := mustConfig(t, "")
+	provider := newModelsProvider(cfg)
+	storage := testAuthStorage(t, "sk-sp-test-fixture", nil)
+	fake := &fakeHTTPClient{do: func(_ context.Context, req pluginapi.HTTPRequest) (pluginapi.HTTPResponse, error) {
+		if req.Method == http.MethodGet {
+			return pluginapi.HTTPResponse{StatusCode: 503, Body: []byte("upstream down")}, nil
+		}
+		form, _ := url.ParseQuery(string(req.Body))
+		var params struct {
+			Data struct {
+				Input struct {
+					PageNo int `json:"pageNo"`
+				} `json:"input"`
+			} `json:"Data"`
+		}
+		_ = json.Unmarshal([]byte(form.Get("params")), &params)
+		page := params.Data.Input.PageNo
+		items := `[{"modelId":"page-one","provider":"qwen","capabilities":["TG"],"editions":["PERSONAL"]}]`
+		if page == 2 {
+			items = `[{"modelId":"page-two","provider":"qwen","capabilities":["TG","Reasoning"],"editions":["PERSONAL"]}]`
+		}
+		body := `{"code":"200","successResponse":true,"data":{"success":true,"DataV2":{"ret":["SUCCESS::ok"],"data":{"code":"200","success":true,"data":{"total":2,"pageNo":` +
+			itoa(page) + `,"pageSize":100,"list":` + items + `}}}}}`
+		return pluginapi.HTTPResponse{StatusCode: 200, Body: []byte(body)}, nil
+	}}
+	resp, err := provider.ModelsForAuth(context.Background(), pluginapi.AuthModelRequest{
+		Plugin:       pluginapi.Metadata{Name: providerID},
+		AuthID:       "paged",
+		AuthProvider: providerID,
+		StorageJSON:  storage,
+		HTTPClient:   fake,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fake.calls != 3 {
+		t.Fatalf("calls = %d, want 3 (live fail + 2 catalog pages)", fake.calls)
+	}
+	ids := modelMap(resp.Models)
+	if _, ok := ids["qwencloud/page-one"]; !ok {
+		t.Fatal("page-one missing")
+	}
+	if _, ok := ids["qwencloud/page-two"]; !ok {
+		t.Fatal("page-two missing")
 	}
 }
 
@@ -191,7 +255,7 @@ func TestStaticModelsUnionNamespaceAndNoDuplicates(t *testing.T) {
 			t.Fatalf("deny glob did not filter %s", m.ID)
 		}
 	}
-	for _, id := range []string{"qwencloud/qwen3.8-max", "qwencloud/qwen3-coder-plus", "qwencloud/decision-model", "qwencloud/glm-5.4"} {
+	for _, id := range []string{"qwencloud/qwen3.8-max", "qwencloud/qwen3-coder-plus", "qwencloud/decision-model", "qwencloud/glm-5.4", "qwencloud/wan3.0-video"} {
 		if !seen[id] {
 			t.Errorf("static union missing %s", id)
 		}
@@ -205,23 +269,29 @@ func TestStaticModelsUnionNamespaceAndNoDuplicates(t *testing.T) {
 	}
 }
 
-func TestPaygStaticFallbackAndLiveParsing(t *testing.T) {
+func TestPaygLiveDefaultAndStaticFallback(t *testing.T) {
 	cfg := mustConfig(t, "")
 	provider := newModelsProvider(cfg)
-	fake := &fakeHTTPClient{}
 	storage := testAuthStorage(t, "sk-test-fixture", nil)
+
+	// Live failure falls back to the static PAYG catalog.
+	var failedURL string
+	failFake := &fakeHTTPClient{do: func(_ context.Context, req pluginapi.HTTPRequest) (pluginapi.HTTPResponse, error) {
+		failedURL = req.URL
+		return pluginapi.HTTPResponse{StatusCode: 503, Body: []byte("upstream down")}, nil
+	}}
 	resp, err := provider.ModelsForAuth(context.Background(), pluginapi.AuthModelRequest{
 		Plugin:       pluginapi.Metadata{Name: providerID},
 		AuthID:       "payg",
 		AuthProvider: providerID,
 		StorageJSON:  storage,
-		HTTPClient:   fake,
+		HTTPClient:   failFake,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if fake.calls != 0 {
-		t.Fatalf("unconfigured PAYG discovery unexpectedly made %d calls", fake.calls)
+	if failedURL != "https://dashscope-intl.aliyuncs.com/compatible-mode/v1/models" {
+		t.Fatalf("default PAYG models URL = %q", failedURL)
 	}
 	providerkit.AssertModelNamespace(t, modelNamespace, resp.Models)
 	ids := modelMap(resp.Models)
@@ -232,9 +302,12 @@ func TestPaygStaticFallbackAndLiveParsing(t *testing.T) {
 		t.Fatal("PAYG static fallback missing qwen3-coder-plus")
 	}
 
-	liveCfg := mustConfig(t, "payg_models_url: https://payg.example.test/v1/models\n")
-	liveProvider := newModelsProvider(liveCfg)
+	// Live /models is used by default on the configured base URL.
+	liveProvider := newModelsProvider(cfg)
 	liveFake := &fakeHTTPClient{do: func(_ context.Context, req pluginapi.HTTPRequest) (pluginapi.HTTPResponse, error) {
+		if req.URL != "https://dashscope-intl.aliyuncs.com/compatible-mode/v1/models" {
+			t.Errorf("live url = %s", req.URL)
+		}
 		if req.Headers.Get("Authorization") != "Bearer sk-test-fixture" {
 			t.Errorf("authorization header not injected")
 		}
@@ -260,50 +333,25 @@ func TestPaygStaticFallbackAndLiveParsing(t *testing.T) {
 	if m.ID != "qwencloud/custom-chat-model" || m.ContextLength != 12345 || m.MaxCompletionTokens != 2048 || m.OwnedBy != "qwen" {
 		t.Fatalf("live model metadata = %#v", m)
 	}
-}
 
-func TestTokenPlanPagination(t *testing.T) {
-	cfg := mustConfig(t, "")
-	provider := newModelsProvider(cfg)
-	storage := testAuthStorage(t, "sk-sp-test-fixture", nil)
-	fake := &fakeHTTPClient{do: func(_ context.Context, req pluginapi.HTTPRequest) (pluginapi.HTTPResponse, error) {
-		form, _ := url.ParseQuery(string(req.Body))
-		var params struct {
-			Data struct {
-				Input struct {
-					PageNo int `json:"pageNo"`
-				} `json:"input"`
-			} `json:"Data"`
+	// Explicit payg_models_url still overrides the default.
+	overrideCfg := mustConfig(t, "payg_models_url: https://payg.example.test/v1/models\n")
+	overrideProvider := newModelsProvider(overrideCfg)
+	overrideFake := &fakeHTTPClient{do: func(_ context.Context, req pluginapi.HTTPRequest) (pluginapi.HTTPResponse, error) {
+		if req.URL != "https://payg.example.test/v1/models" {
+			t.Errorf("override url = %s", req.URL)
 		}
-		_ = json.Unmarshal([]byte(form.Get("params")), &params)
-		page := params.Data.Input.PageNo
-		items := `[{"modelId":"page-one","provider":"qwen","capabilities":["TG"],"editions":["PERSONAL"]}]`
-		if page == 2 {
-			items = `[{"modelId":"page-two","provider":"qwen","capabilities":["TG","Reasoning"],"editions":["PERSONAL"]}]`
-		}
-		body := `{"code":"200","successResponse":true,"data":{"success":true,"DataV2":{"ret":["SUCCESS::ok"],"data":{"code":"200","success":true,"data":{"total":2,"pageNo":` +
-			itoa(page) + `,"pageSize":100,"list":` + items + `}}}}}`
-		return pluginapi.HTTPResponse{StatusCode: 200, Body: []byte(body)}, nil
+		return pluginapi.HTTPResponse{StatusCode: 200, Body: []byte(`{"data":[{"id":"override-model"}]}`)}, nil
 	}}
-	resp, err := provider.ModelsForAuth(context.Background(), pluginapi.AuthModelRequest{
+	overrideResp, err := overrideProvider.ModelsForAuth(context.Background(), pluginapi.AuthModelRequest{
 		Plugin:       pluginapi.Metadata{Name: providerID},
-		AuthID:       "paged",
+		AuthID:       "payg-override",
 		AuthProvider: providerID,
 		StorageJSON:  storage,
-		HTTPClient:   fake,
+		HTTPClient:   overrideFake,
 	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if fake.calls != 2 {
-		t.Fatalf("pagination calls = %d, want 2", fake.calls)
-	}
-	ids := modelMap(resp.Models)
-	if _, ok := ids["qwencloud/page-one"]; !ok {
-		t.Fatal("page-one missing")
-	}
-	if _, ok := ids["qwencloud/page-two"]; !ok {
-		t.Fatal("page-two missing")
+	if err != nil || len(overrideResp.Models) != 1 || overrideResp.Models[0].ID != "qwencloud/override-model" {
+		t.Fatalf("override live models = %#v (%v)", overrideResp.Models, err)
 	}
 }
 
