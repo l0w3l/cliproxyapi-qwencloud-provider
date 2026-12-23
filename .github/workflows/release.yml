@@ -21,8 +21,15 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y gcc-aarch64-linux-gnu
+      - name: Install LLVM MinGW
+        run: |
+          curl -fsSL --retry 3 \
+            https://github.com/mstorsjo/llvm-mingw/releases/download/20261215/llvm-mingw-20261215-ucrt-ubuntu-22.04-x86_64.tar.xz \
+            -o /tmp/llvm-mingw.tar.xz
+          sudo tar -xJf /tmp/llvm-mingw.tar.xz -C /opt
+          echo "/opt/llvm-mingw-20261215-ucrt-ubuntu-22.04-x86_64/bin" >> "$GITHUB_PATH"
       - name: Build release artifacts
-        run: ./scripts/build-release.sh "${GITHUB_REF_NAME#v}" linux/amd64 linux/arm64
+        run: ./scripts/build-release.sh "${GITHUB_REF_NAME#v}" linux/amd64 linux/arm64 windows/amd64 windows/arm64
       - name: Create GitHub release
         env:
           GH_TOKEN: ${{ github.token }}

@@ -118,8 +118,8 @@ optional `base_url`, `region`, `edition`, `plan_type`, `excluded_models`, `quota
 
 ## Release
 
-Version `1.0.0` (tag `v1.0.0`) ships `qwen-alibaba_1.0.0_linux_amd64.zip`,
-`qwen-alibaba_1.0.0_linux_arm64.zip` (each containing `qwen-alibaba.so`), and `checksums.txt`.
+Version `1.0.0` (tag `v1.0.0`) ships Linux `amd64`/`arm64` zips (`qwen-alibaba.so`) and
+Windows `amd64`/`arm64` zips (`qwen-alibaba.dll`), plus `checksums.txt`.
 Tags `v*` trigger `.github/workflows/release.yml`.
 
 ## Development

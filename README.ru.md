@@ -118,8 +118,8 @@ Endpoint выбирается автоматически:
 
 ## Релиз
 
-Версия `1.0.0` (тег `v1.0.0`): `qwen-alibaba_1.0.0_linux_amd64.zip`,
-`qwen-alibaba_1.0.0_linux_arm64.zip` (внутри `qwen-alibaba.so`) и `checksums.txt`.
+Версия `1.0.0` (тег `v1.0.0`): Linux `amd64`/`arm64` архивы (`qwen-alibaba.so`) и
+Windows `amd64`/`arm64` архивы (`qwen-alibaba.dll`), плюс `checksums.txt`.
 Теги `v*` запускают `.github/workflows/release.yml`.
 
 ## Разработка

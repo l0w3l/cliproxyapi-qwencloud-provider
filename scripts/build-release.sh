@@ -25,23 +25,48 @@ build_target() {
   local goos="$1"
   local goarch="$2"
   local cc="${CC:-}"
+  local ext="so"
+  case "$goos" in
+    windows) ext="dll" ;;
+    darwin) ext="dylib" ;;
+  esac
 
-  if [[ "$goos" == "linux" && "$goarch" == "arm64" && -z "$cc" ]]; then
-    if command -v aarch64-linux-gnu-gcc >/dev/null 2>&1; then
-      cc="aarch64-linux-gnu-gcc"
-    fi
+  if [[ -z "$cc" ]]; then
+    case "$goos/$goarch" in
+      linux/arm64)
+        if command -v aarch64-linux-gnu-gcc >/dev/null 2>&1; then
+          cc="aarch64-linux-gnu-gcc"
+        fi
+        ;;
+      windows/amd64)
+        for candidate in x86_64-w64-mingw32-gcc x86_64-w64-mingw32-clang; do
+          if command -v "$candidate" >/dev/null 2>&1; then
+            cc="$candidate"
+            break
+          fi
+        done
+        ;;
+      windows/arm64)
+        for candidate in aarch64-w64-mingw32-gcc aarch64-w64-mingw32-clang; do
+          if command -v "$candidate" >/dev/null 2>&1; then
+            cc="$candidate"
+            break
+          fi
+        done
+        ;;
+    esac
   fi
 
   local tmp
   tmp="$(mktemp -d)"
   if [[ -n "$cc" ]]; then
     CGO_ENABLED=1 GOOS="$goos" GOARCH="$goarch" CC="$cc" \
-      go build -trimpath -buildmode=c-shared -ldflags="-s -w" -o "$tmp/${plugin_id}.so" .
+      go build -trimpath -buildmode=c-shared -ldflags="-s -w" -o "$tmp/${plugin_id}.${ext}" .
   else
     CGO_ENABLED=1 GOOS="$goos" GOARCH="$goarch" \
-      go build -trimpath -buildmode=c-shared -ldflags="-s -w" -o "$tmp/${plugin_id}.so" .
+      go build -trimpath -buildmode=c-shared -ldflags="-s -w" -o "$tmp/${plugin_id}.${ext}" .
   fi
-  (cd "$tmp" && zip -q -j "$dist_abs/${plugin_id}_${version}_${goos}_${goarch}.zip" "${plugin_id}.so")
+  (cd "$tmp" && zip -q -j "$dist_abs/${plugin_id}_${version}_${goos}_${goarch}.zip" "${plugin_id}.${ext}")
   rm -rf "$tmp"
 }
 
