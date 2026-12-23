@@ -168,20 +168,20 @@ One leading `qwencloud/` prefix is removed before the upstream request.
 
 ## Plugin store
 
-Version: `0.5.0` (tag `v0.5.0`).
+Version: `0.5.1` (tag `v0.5.1`).
 
 Release assets required by the store installer:
 
 ```text
-qwencloud-apikey_0.5.0_linux_amd64.zip
-qwencloud-apikey_0.5.0_linux_arm64.zip
+qwencloud-apikey_0.5.1_linux_amd64.zip
+qwencloud-apikey_0.5.1_linux_arm64.zip
 checksums.txt
 ```
 
 Each zip contains `qwencloud-apikey.so` at its root; `checksums.txt` uses
 `sha256sum` format. Tag `v*` triggers `.github/workflows/release.yml`.
 
-Local packaging: `./scripts/build-release.sh 0.5.0` (or with explicit targets).
+Local packaging: `./scripts/build-release.sh 0.5.1` (or with explicit targets).
 
 Custom store source (immediate):
 
@@ -194,7 +194,7 @@ plugins:
 
 Official store submission: publish the GitHub release, fork
 `router-for-me/CLIProxyAPI-Plugins-Store`, add the entry from `registry.json`
-to its `plugins` array, and open a PR with the repository URL, tag `v0.5.0`,
+to its `plugins` array, and open a PR with the repository URL, tag `v0.5.1`,
 and asset links.
 
 ## Tests

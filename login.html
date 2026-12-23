@@ -55,11 +55,11 @@
   .card {
     position: relative;
     width: 100%;
-    max-width: 560px;
+    max-width: 580px;
     background: linear-gradient(180deg, color-mix(in srgb, var(--card) 96%, var(--purple) 4%), var(--card));
     border: 1px solid var(--border);
     border-radius: 22px;
-    padding: 26px;
+    padding: 22px 24px 24px;
     box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35), 0 0 0 1px rgba(255, 255, 255, 0.02) inset;
     overflow: hidden;
   }
@@ -70,12 +70,32 @@
     height: 3px;
     background: linear-gradient(90deg, var(--purple), #b07cff 42%, var(--orange) 100%);
   }
-  .hero {
-    display: flex;
-    align-items: center;
-    gap: 14px;
-    margin-bottom: 18px;
+  .topbar { display: flex; justify-content: flex-end; margin-bottom: 2px; }
+  .lang-switch {
+    display: inline-flex;
+    padding: 3px;
+    gap: 2px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: color-mix(in srgb, var(--card-2) 70%, transparent);
   }
+  .lang-btn {
+    width: auto;
+    padding: 4px 9px;
+    border: 0;
+    border-radius: 999px;
+    background: transparent;
+    color: var(--faint);
+    font: 600 11px/1.2 inherit;
+    cursor: pointer;
+    transition: background 0.15s ease, color 0.15s ease;
+  }
+  .lang-btn:hover { color: var(--muted); transform: none; filter: none; }
+  .lang-btn.active {
+    background: linear-gradient(120deg, rgba(124, 92, 255, 0.35), rgba(255, 107, 0, 0.24));
+    color: var(--text);
+  }
+  .hero { display: flex; align-items: center; gap: 14px; margin-bottom: 18px; }
   .logo-wrap {
     flex-shrink: 0;
     width: 64px;
@@ -137,6 +157,7 @@
     height: 1px;
     background: linear-gradient(90deg, var(--border), transparent);
   }
+  .section-title .opt { font-weight: 500; text-transform: none; letter-spacing: 0; color: var(--faint); }
   label { display: block; font-size: 12.5px; margin: 10px 0 5px; font-weight: 600; color: var(--muted); }
   input, select {
     width: 100%;
@@ -176,8 +197,97 @@
   }
   .badge.warn { color: var(--warn); border-color: rgba(255, 176, 32, 0.4); background: rgba(255, 176, 32, 0.08); }
   .hint { font-size: 12px; color: var(--muted); margin-top: 6px; }
-  details { margin-top: 10px; }
-  summary { cursor: pointer; font-size: 12px; color: var(--purple-soft); user-select: none; }
+  .source-switch {
+    position: relative;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    padding: 4px;
+    margin-top: 10px;
+    border-radius: 12px;
+    border: 1px solid var(--border);
+    background: color-mix(in srgb, var(--card) 50%, transparent);
+  }
+  .source-thumb {
+    position: absolute;
+    top: 4px;
+    left: 4px;
+    width: calc(50% - 4px);
+    height: calc(100% - 8px);
+    border-radius: 9px;
+    background: linear-gradient(120deg, rgba(124, 92, 255, 0.32), rgba(160, 110, 255, 0.16));
+    border: 1px solid rgba(124, 92, 255, 0.45);
+    box-shadow: 0 6px 18px rgba(124, 92, 255, 0.16);
+    transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1), background 0.25s ease, border-color 0.25s ease;
+  }
+  .source-switch[data-source="alibaba"] .source-thumb {
+    transform: translateX(100%);
+    background: linear-gradient(120deg, rgba(255, 107, 0, 0.28), rgba(255, 150, 60, 0.16));
+    border-color: rgba(255, 107, 0, 0.48);
+    box-shadow: 0 6px 18px rgba(255, 107, 0, 0.14);
+  }
+  .source-option {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 1px;
+    padding: 9px 8px;
+    border: 0;
+    border-radius: 9px;
+    background: transparent;
+    color: var(--faint);
+    font: 650 13px/1.25 inherit;
+    cursor: pointer;
+    transition: color 0.15s ease;
+  }
+  .source-option:hover { transform: none; filter: none; color: var(--muted); }
+  .source-option.active { color: var(--text); }
+  .source-option small { font-size: 10px; font-weight: 500; color: var(--faint); }
+  .source-option.active small { color: var(--muted); }
+  .routing-details { padding: 0; }
+  .routing-details > summary {
+    list-style: none;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 14px 16px;
+    cursor: pointer;
+    user-select: none;
+  }
+  .routing-details > summary::-webkit-details-marker { display: none; }
+  .routing-title { font-size: 12.5px; font-weight: 700; color: var(--text); }
+  .routing-summary {
+    margin-left: auto;
+    font: 500 11.5px/1.2 inherit;
+    color: var(--faint);
+    text-align: right;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .chev {
+    flex-shrink: 0;
+    width: 8px;
+    height: 8px;
+    border-right: 1.6px solid var(--faint);
+    border-bottom: 1.6px solid var(--faint);
+    transform: rotate(45deg) translateY(-2px);
+    transition: transform 0.2s ease;
+  }
+  .routing-details[open] .chev { transform: rotate(-135deg) translateY(-2px); }
+  .routing-body { padding: 0 16px 16px; }
+  .btn-oauth {
+    margin-top: 4px;
+    color: var(--text);
+    background: linear-gradient(120deg, rgba(124, 92, 255, 0.18), rgba(255, 107, 0, 0.14));
+    border: 1px solid var(--border-strong);
+  }
+  .btn-oauth:hover:not(:disabled) { filter: brightness(1.12); transform: translateY(-1px); }
+  .oauth-link { display: none; margin-top: 9px; font-size: 12.5px; color: var(--purple-soft); word-break: break-all; }
+  .oauth-link.show { display: block; }
+  details.sub-details { margin-top: 10px; }
+  details.sub-details summary { cursor: pointer; font-size: 12px; color: var(--purple-soft); user-select: none; }
   button {
     width: 100%;
     padding: 12px 16px;
@@ -195,15 +305,6 @@
     box-shadow: 0 10px 26px rgba(124, 92, 255, 0.28);
   }
   .btn-primary:hover:not(:disabled) { filter: brightness(1.08); transform: translateY(-1px); }
-  .btn-oauth {
-    margin-top: 4px;
-    color: var(--text);
-    background: linear-gradient(120deg, rgba(124, 92, 255, 0.18), rgba(255, 107, 0, 0.14));
-    border: 1px solid var(--border-strong);
-  }
-  .btn-oauth:hover:not(:disabled) { filter: brightness(1.12); transform: translateY(-1px); }
-  .oauth-link { display: none; margin-top: 9px; font-size: 12.5px; color: var(--purple-soft); word-break: break-all; }
-  .oauth-link.show { display: block; }
   .status {
     margin-top: 12px;
     padding: 10px 12px;
@@ -220,7 +321,7 @@
   .status.warn { color: var(--warn); border-color: var(--warn); background: rgba(255, 176, 32, 0.08); }
   .foot { margin: 14px 0 0; text-align: center; font-size: 11.5px; color: var(--faint); }
   .foot b { color: var(--purple-soft); font-weight: 600; }
-  @media (max-width: 480px) {
+  @media (max-width: 560px) {
     .card { padding: 20px; border-radius: 18px; }
     .row { grid-template-columns: 1fr; }
   }
@@ -228,128 +329,433 @@
 </head>
 <body data-default-region="__DEFAULT_REGION__">
   <main class="card">
+    <div class="topbar">
+      <div class="lang-switch" role="group" aria-label="Language">
+        <button type="button" class="lang-btn active" data-lang="en">EN</button>
+        <button type="button" class="lang-btn" data-lang="ru">RU</button>
+        <button type="button" class="lang-btn" data-lang="zh">中文</button>
+      </div>
+    </div>
     <div class="hero">
       <div class="logo-wrap"><img src="logo.svg" alt="Qwen/Alibaba Cloud" /></div>
       <div>
-        <h1>Qwen/Alibaba Cloud</h1>
-        <p class="sub">Connect a Token Plan or PAYG API key</p>
-        <span class="pill">API key inference · optional OAuth for limits</span>
+        <h1 data-i18n="title">Qwen/Alibaba Cloud</h1>
+        <p class="sub" data-i18n="subtitle">Connect a Token Plan or PAYG API key</p>
+        <span class="pill" data-i18n="pill">API key inference · optional OAuth for limits</span>
       </div>
     </div>
 
     <form id="loginForm">
       <section class="section">
-        <div class="section-title">Credentials</div>
-        <label for="apiKey">API Key</label>
-        <input id="apiKey" type="password" placeholder="sk-sp-... (Token Plan) or sk-... (PAYG)" autocomplete="off" required />
-        <div id="planBadge" class="badge">Waiting for API key</div>
-        <div class="hint">
-          Create a key in QwenCloud or Alibaba Cloud Model Studio console.
-          The official endpoint is selected automatically from the key prefix and region.
-        </div>
+        <div class="section-title" data-i18n="credentials">Credentials</div>
+        <label for="apiKey" data-i18n="apiKeyLabel">API Key</label>
+        <input id="apiKey" type="password" data-i18n-placeholder="apiKeyPlaceholder" placeholder="sk-sp-... (Token Plan) or sk-... (PAYG)" autocomplete="off" required />
+        <div id="planBadge" class="badge" data-i18n="waitingKey">Waiting for API key</div>
+        <div class="hint" data-i18n="credentialsHint">Create a key in QwenCloud or Alibaba Cloud Model Studio console. The official endpoint is selected automatically from the key prefix and region.</div>
       </section>
 
-      <section class="section">
-        <div class="section-title">Routing</div>
-        <div class="row">
-          <div>
-            <label for="region">Region</label>
-            <select id="region">
-              <option value="ap-southeast-1">ap-southeast-1 (Singapore)</option>
-              <option value="cn-beijing">cn-beijing (Beijing)</option>
-              <option value="us-east-1">us-east-1 (Virginia)</option>
-              <option value="eu-central-1">eu-central-1 (Frankfurt)</option>
-              <option value="cn-hongkong">cn-hongkong (Hong Kong)</option>
-              <option value="ap-northeast-1">ap-northeast-1 (Tokyo)</option>
-            </select>
+      <details class="section routing-details" id="routingDetails">
+        <summary>
+          <span class="routing-title" data-i18n="routingTitle">Routing &amp; key options</span>
+          <span class="routing-summary" id="routingSummary"></span>
+          <span class="chev" aria-hidden="true"></span>
+        </summary>
+        <div class="routing-body">
+          <div class="row">
+            <div>
+              <label for="region" data-i18n="regionLabel">Region</label>
+              <select id="region">
+                <option value="ap-southeast-1">ap-southeast-1 (Singapore)</option>
+                <option value="cn-beijing">cn-beijing (Beijing)</option>
+                <option value="us-east-1">us-east-1 (Virginia)</option>
+                <option value="eu-central-1">eu-central-1 (Frankfurt)</option>
+                <option value="cn-hongkong">cn-hongkong (Hong Kong)</option>
+                <option value="ap-northeast-1">ap-northeast-1 (Tokyo)</option>
+              </select>
+            </div>
+            <div>
+              <label for="planType" data-i18n="planLabel">Plan</label>
+              <select id="planType">
+                <option value="auto" data-i18n="planAuto">Auto (by key prefix)</option>
+                <option value="token_plan" data-i18n="planToken">Token Plan</option>
+                <option value="payg" data-i18n="planPayg">Pay-as-you-go</option>
+              </select>
+            </div>
           </div>
-          <div>
-            <label for="planType">Plan</label>
-            <select id="planType">
-              <option value="auto">Auto (by key prefix)</option>
-              <option value="token_plan">Token Plan</option>
-              <option value="payg">Pay-as-you-go</option>
-            </select>
+          <div class="row">
+            <div>
+              <label for="edition" data-i18n="editionLabel">Token Plan edition</label>
+              <select id="edition">
+                <option value="PERSONAL">PERSONAL</option>
+                <option value="TEAM">TEAM</option>
+              </select>
+            </div>
+            <div>
+              <label for="label" data-i18n="labelLabel">Label (optional)</label>
+              <input id="label" type="text" data-i18n-placeholder="labelPlaceholder" placeholder="e.g. My Token Plan" autocomplete="off" />
+            </div>
           </div>
+          <details class="sub-details">
+            <summary data-i18n="advanced">Advanced · custom base URL</summary>
+            <label for="baseUrl" data-i18n="baseUrlLabel">Base URL (optional)</label>
+            <input id="baseUrl" type="url" placeholder="https://token-plan.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1" />
+            <div class="hint" data-i18n="baseUrlHint">Leave empty to use the official QwenCloud / Alibaba Cloud endpoint.</div>
+          </details>
         </div>
-        <div class="row">
-          <div>
-            <label for="edition">Token Plan edition</label>
-            <select id="edition">
-              <option value="PERSONAL">PERSONAL</option>
-              <option value="TEAM">TEAM</option>
-            </select>
-          </div>
-          <div>
-            <label for="label">Label (optional)</label>
-            <input id="label" type="text" placeholder="e.g. My Token Plan" autocomplete="off" />
-          </div>
-        </div>
-
-        <details>
-          <summary>Advanced · custom base URL</summary>
-          <label for="baseUrl">Base URL (optional)</label>
-          <input id="baseUrl" type="url" placeholder="https://token-plan.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1" />
-          <div class="hint">Leave empty to use the official QwenCloud / Alibaba Cloud endpoint.</div>
-        </details>
-      </section>
+      </details>
 
       <section class="section">
-        <div class="section-title">Official Token Plan limits <span style="font-weight:500;text-transform:none;letter-spacing:0;color:var(--faint)">(optional)</span></div>
-        <div class="hint" style="margin-top:0">
+        <div class="section-title"><span data-i18n="limitsTitle">Official Token Plan limits</span> <span class="opt" data-i18n="optional">(optional)</span></div>
+        <div class="hint" style="margin-top:0" data-i18n="limitsHint">
           API key is used for inference. Connect a QwenCloud or Alibaba Cloud account through OAuth to pull official
           Token Plan limits (5-hour / daily / weekly / monthly usage and reset times). Without it, local counters are shown.
         </div>
-        <div class="row" style="margin-top:10px">
-          <div>
-            <label for="oauthSource">Quota source</label>
-            <select id="oauthSource">
-              <option value="qwencloud">QwenCloud — device flow</option>
-              <option value="alibaba">Alibaba Cloud — OAuth callback</option>
-            </select>
-          </div>
-          <div id="aliyunSiteWrap" style="display:none">
-            <label for="aliyunSite">Alibaba Cloud site</label>
-            <select id="aliyunSite">
-              <option value="international">International (ap-southeast-1)</option>
-              <option value="domestic">Domestic (China / cn-beijing)</option>
-            </select>
-          </div>
+        <label data-i18n="quotaSource">Quota source</label>
+        <div class="source-switch" id="sourceSwitch" data-source="qwencloud" role="radiogroup" aria-label="Quota source">
+          <span class="source-thumb" aria-hidden="true"></span>
+          <button type="button" class="source-option active" data-value="qwencloud" role="radio" aria-checked="true">
+            <span data-i18n="sourceQwen">QwenCloud</span>
+            <small data-i18n="sourceQwenSub">device flow</small>
+          </button>
+          <button type="button" class="source-option" data-value="alibaba" role="radio" aria-checked="false">
+            <span data-i18n="sourceAlibaba">Alibaba Cloud</span>
+            <small data-i18n="sourceAlibabaSub">OAuth callback</small>
+          </button>
         </div>
+        <input type="hidden" id="oauthSource" value="qwencloud" />
+
         <div id="qwenOAuthPanel" style="margin-top:10px">
-          <button type="button" id="oauthBtn" class="btn-oauth">Connect QwenCloud account</button>
+          <button type="button" id="oauthBtn" class="btn-oauth" data-i18n="qwenConnect">Connect QwenCloud account</button>
           <div id="oauthStatus" class="status"></div>
           <a id="oauthLink" class="oauth-link" target="_blank" rel="noopener"></a>
         </div>
         <div id="alibabaOAuthPanel" style="display:none;margin-top:10px">
-          <button type="button" id="aliyunStartBtn" class="btn-oauth">Open Alibaba Cloud login</button>
+          <label for="aliyunSite" style="margin-top:0" data-i18n="siteLabel">Alibaba Cloud site</label>
+          <select id="aliyunSite">
+            <option value="international" data-i18n="siteIntl">International (ap-southeast-1)</option>
+            <option value="domestic" data-i18n="siteDomestic">Domestic (China / cn-beijing)</option>
+          </select>
+          <button type="button" id="aliyunStartBtn" class="btn-oauth" style="margin-top:10px" data-i18n="aliyunStart">Open Alibaba Cloud login</button>
           <a id="aliyunLink" class="oauth-link" target="_blank" rel="noopener"></a>
-          <label for="aliyunCallback" style="margin-top:10px">Callback URL</label>
-          <input id="aliyunCallback" type="url" placeholder="http://127.0.0.1:12345/oauth/callback?code=...&state=..." />
-          <div class="hint">After login the browser redirects to 127.0.0.1:12345 and shows a connection error — copy the full URL from the address bar and paste it here.</div>
-          <button type="button" id="aliyunCompleteBtn" class="btn-oauth" style="margin-top:8px">Complete Alibaba Cloud login</button>
+          <label for="aliyunCallback" style="margin-top:10px" data-i18n="aliyunCallbackLabel">Callback URL</label>
+          <input id="aliyunCallback" type="url" data-i18n-placeholder="aliyunCallbackPlaceholder" placeholder="http://127.0.0.1:12345/oauth/callback?code=...&state=..." />
+          <div class="hint" data-i18n="aliyunCallbackHint">After login the browser redirects to 127.0.0.1:12345 and shows a connection error — copy the full URL from the address bar and paste it here.</div>
+          <button type="button" id="aliyunCompleteBtn" class="btn-oauth" style="margin-top:8px" data-i18n="aliyunComplete">Complete Alibaba Cloud login</button>
           <div id="aliyunStatus" class="status"></div>
         </div>
       </section>
 
       <section class="section" id="mgmtSection" style="display:none">
-        <div class="section-title">Management key</div>
-        <div class="hint" style="margin-top:0">
+        <div class="section-title" data-i18n="mgmtTitle">Management key</div>
+        <div class="hint" style="margin-top:0" data-i18n="mgmtHint">
           CLIProxyAPI stores the management key in this browser only when "Remember password" was enabled at login.
           Enter it here to save the credential, or re-login with Remember password enabled.
         </div>
-        <label for="mgmtKey">Management key</label>
-        <input id="mgmtKey" type="password" placeholder="CLIProxyAPI management key" autocomplete="off" />
+        <label for="mgmtKey" data-i18n="mgmtLabel">Management key</label>
+        <input id="mgmtKey" type="password" data-i18n-placeholder="mgmtPlaceholder" placeholder="CLIProxyAPI management key" autocomplete="off" />
       </section>
 
-      <button type="submit" id="saveBtn" class="btn-primary">Save &amp; Connect</button>
+      <button type="submit" id="saveBtn" class="btn-primary" data-i18n="save">Save &amp; Connect</button>
       <div id="formStatus" class="status"></div>
     </form>
-    <p class="foot">Served by <b>CLIProxyAPI</b> · credentials are stored in your auth-dir</p>
+    <p class="foot"><span data-i18n="foot1">Served by</span> <b>CLIProxyAPI</b> · <span data-i18n="foot2">credentials are stored in your auth-dir</span></p>
   </main>
 
 <script>
 (() => {
+  const I18N = {
+    en: {
+      docTitle: "Connect Qwen/Alibaba Cloud — CLIProxyAPI",
+      title: "Qwen/Alibaba Cloud",
+      subtitle: "Connect a Token Plan or PAYG API key",
+      pill: "API key inference · optional OAuth for limits",
+      credentials: "Credentials",
+      apiKeyLabel: "API Key",
+      apiKeyPlaceholder: "sk-sp-... (Token Plan) or sk-... (PAYG)",
+      waitingKey: "Waiting for API key",
+      credentialsHint: "Create a key in QwenCloud or Alibaba Cloud Model Studio console. The official endpoint is selected automatically from the key prefix and region.",
+      routingTitle: "Routing & key options",
+      regionLabel: "Region",
+      planLabel: "Plan",
+      planAuto: "Auto (by key prefix)",
+      planAutoShort: "Auto",
+      planToken: "Token Plan",
+      planPayg: "Pay-as-you-go",
+      editionLabel: "Token Plan edition",
+      labelLabel: "Label (optional)",
+      labelPlaceholder: "e.g. My Token Plan",
+      advanced: "Advanced · custom base URL",
+      baseUrlLabel: "Base URL (optional)",
+      baseUrlHint: "Leave empty to use the official QwenCloud / Alibaba Cloud endpoint.",
+      limitsTitle: "Official Token Plan limits",
+      optional: "(optional)",
+      limitsHint: "API key is used for inference. Connect a QwenCloud or Alibaba Cloud account through OAuth to pull official Token Plan limits (5-hour / daily / weekly / monthly usage and reset times). Without it, local counters are shown.",
+      quotaSource: "Quota source",
+      sourceQwen: "QwenCloud",
+      sourceQwenSub: "device flow",
+      sourceAlibaba: "Alibaba Cloud",
+      sourceAlibabaSub: "OAuth callback",
+      qwenConnect: "Connect QwenCloud account",
+      qwenConnected: "Connected ✓",
+      siteLabel: "Alibaba Cloud site",
+      siteIntl: "International (ap-southeast-1)",
+      siteDomestic: "Domestic (China / cn-beijing)",
+      aliyunStart: "Open Alibaba Cloud login",
+      aliyunCallbackLabel: "Callback URL",
+      aliyunCallbackPlaceholder: "http://127.0.0.1:12345/oauth/callback?code=...&state=...",
+      aliyunCallbackHint: "After login the browser redirects to 127.0.0.1:12345 and shows a connection error — copy the full URL from the address bar and paste it here.",
+      aliyunComplete: "Complete Alibaba Cloud login",
+      aliyunConnected: "Connected ✓",
+      mgmtTitle: "Management key",
+      mgmtHint: "CLIProxyAPI stores the management key in this browser only when \"Remember password\" was enabled at login. Enter it here to save the credential, or re-login with Remember password enabled.",
+      mgmtLabel: "Management key",
+      mgmtPlaceholder: "CLIProxyAPI management key",
+      save: "Save & Connect",
+      saved: "Connected ✓",
+      foot1: "Served by",
+      foot2: "credentials are stored in your auth-dir",
+      badgeToken: "Token Plan",
+      badgePayg: "PAYG",
+      badgeUnrecognized: "Unrecognized key prefix (expected sk-sp- or sk-)",
+      tokenPlan: "Token Plan",
+      payg: "Pay-as-you-go",
+      routingSummary: "{region} · {plan}",
+      checkingMgmt: "Checking management key...",
+      enterMgmtQwen: "Enter the management key to connect your QwenCloud account.",
+      enterMgmtPoll: "Enter the management key to poll QwenCloud login.",
+      startingQwen: "Starting QwenCloud account login...",
+      qwenFailedStart: "Failed to start QwenCloud account login",
+      waitingQwen: "Waiting for approval in the QwenCloud tab...",
+      waitingQwenStatus: "Waiting for approval in the QwenCloud tab ({status})...",
+      connectedWho: "Connected: {who}. Official Token Plan limits are ready.",
+      qwenAccount: "QwenCloud account",
+      qwenFailed: "Account login failed: {status}. Click the button to try again.",
+      aliyunCheckMgmt: "Checking management key...",
+      aliyunEnterMgmtStart: "Enter the management key to start Alibaba Cloud login.",
+      aliyunStarting: "Starting Alibaba Cloud login...",
+      aliyunStartWarn: "Sign in and approve access, then paste the full callback URL below.",
+      aliyunFailedStart: "Failed to start Alibaba Cloud login",
+      aliyunPasteFirst: "Paste the full callback URL first.",
+      aliyunEnterMgmtComplete: "Enter the management key to complete Alibaba Cloud login.",
+      aliyunExchanging: "Exchanging authorization code...",
+      aliyunConnectedMsg: "Connected to Alibaba Cloud ({site}). Official Token Plan limits are ready.",
+      aliyunFailedComplete: "Alibaba Cloud login completion failed",
+      enterMgmtSave: "Enter the management key to save this credential.",
+      saving: "Saving credential...",
+      connectedOfficial: "Connected ({label}) with official Token Plan limits. Returning to CLIProxyAPI...",
+      connectedNoOfficial: "Saved API key ({label}) without official limits (account login: {status}). Local usage limits are active. Returning to CLIProxyAPI...",
+      connectedPlain: "Connected ({label}). Returning to CLIProxyAPI...",
+      saveFailed: "Save failed"
+    },
+    ru: {
+      docTitle: "Подключение Qwen/Alibaba Cloud — CLIProxyAPI",
+      title: "Qwen/Alibaba Cloud",
+      subtitle: "Подключите API-ключ Token Plan или PAYG",
+      pill: "Инференс по API-ключу · OAuth для лимитов опционально",
+      credentials: "Ключ",
+      apiKeyLabel: "API Key",
+      apiKeyPlaceholder: "sk-sp-... (Token Plan) или sk-... (PAYG)",
+      waitingKey: "Ожидание API-ключа",
+      credentialsHint: "Создайте ключ в консоли QwenCloud или Alibaba Cloud Model Studio. Официальный endpoint выбирается автоматически по префиксу ключа и региону.",
+      routingTitle: "Маршрутизация и параметры ключа",
+      regionLabel: "Регион",
+      planLabel: "Тариф",
+      planAuto: "Авто (по префиксу ключа)",
+      planAutoShort: "Авто",
+      planToken: "Token Plan",
+      planPayg: "Pay-as-you-go",
+      editionLabel: "Редакция Token Plan",
+      labelLabel: "Метка (опционально)",
+      labelPlaceholder: "например, My Token Plan",
+      advanced: "Дополнительно · свой base URL",
+      baseUrlLabel: "Base URL (опционально)",
+      baseUrlHint: "Оставьте пустым, чтобы использовать официальный endpoint QwenCloud / Alibaba Cloud.",
+      limitsTitle: "Официальные лимиты Token Plan",
+      optional: "(опционально)",
+      limitsHint: "API-ключ используется для инференса. Подключите аккаунт QwenCloud или Alibaba Cloud через OAuth, чтобы получать официальные лимиты Token Plan (5 часов / день / неделя / месяц и время сброса). Без этого показывается локальная статистика.",
+      quotaSource: "Источник квоты",
+      sourceQwen: "QwenCloud",
+      sourceQwenSub: "device flow",
+      sourceAlibaba: "Alibaba Cloud",
+      sourceAlibabaSub: "OAuth callback",
+      qwenConnect: "Подключить аккаунт QwenCloud",
+      qwenConnected: "Подключено ✓",
+      siteLabel: "Сайт Alibaba Cloud",
+      siteIntl: "International (ap-southeast-1)",
+      siteDomestic: "Domestic (Китай / cn-beijing)",
+      aliyunStart: "Открыть вход Alibaba Cloud",
+      aliyunCallbackLabel: "Callback URL",
+      aliyunCallbackPlaceholder: "http://127.0.0.1:12345/oauth/callback?code=...&state=...",
+      aliyunCallbackHint: "После входа браузер перенаправит на 127.0.0.1:12345 и покажет ошибку соединения — скопируйте весь URL из адресной строки и вставьте сюда.",
+      aliyunComplete: "Завершить вход Alibaba Cloud",
+      aliyunConnected: "Подключено ✓",
+      mgmtTitle: "Management key",
+      mgmtHint: "CLIProxyAPI хранит management-ключ в браузере только если при входе был включён «Запомнить пароль». Введите его здесь для сохранения credential или войдите заново с запоминанием пароля.",
+      mgmtLabel: "Management key",
+      mgmtPlaceholder: "management-ключ CLIProxyAPI",
+      save: "Сохранить и подключить",
+      saved: "Подключено ✓",
+      foot1: "Работает через",
+      foot2: "credential хранится в вашем auth-dir",
+      badgeToken: "Token Plan",
+      badgePayg: "PAYG",
+      badgeUnrecognized: "Неизвестный префикс ключа (ожидается sk-sp- или sk-)",
+      tokenPlan: "Token Plan",
+      payg: "Pay-as-you-go",
+      routingSummary: "{region} · {plan}",
+      checkingMgmt: "Проверка management-ключа...",
+      enterMgmtQwen: "Введите management-ключ, чтобы подключить аккаунт QwenCloud.",
+      enterMgmtPoll: "Введите management-ключ для проверки входа QwenCloud.",
+      startingQwen: "Запуск входа в аккаунт QwenCloud...",
+      qwenFailedStart: "Не удалось запустить вход в QwenCloud",
+      waitingQwen: "Ожидание подтверждения во вкладке QwenCloud...",
+      waitingQwenStatus: "Ожидание подтверждения во вкладке QwenCloud ({status})...",
+      connectedWho: "Подключено: {who}. Официальные лимиты Token Plan готовы.",
+      qwenAccount: "аккаунт QwenCloud",
+      qwenFailed: "Вход не выполнен: {status}. Нажмите кнопку, чтобы попробовать снова.",
+      aliyunCheckMgmt: "Проверка management-ключа...",
+      aliyunEnterMgmtStart: "Введите management-ключ, чтобы начать вход Alibaba Cloud.",
+      aliyunStarting: "Запуск входа Alibaba Cloud...",
+      aliyunStartWarn: "Войдите и подтвердите доступ, затем вставьте полный callback URL ниже.",
+      aliyunFailedStart: "Не удалось запустить вход Alibaba Cloud",
+      aliyunPasteFirst: "Сначала вставьте полный callback URL.",
+      aliyunEnterMgmtComplete: "Введите management-ключ, чтобы завершить вход Alibaba Cloud.",
+      aliyunExchanging: "Обмен кода авторизации...",
+      aliyunConnectedMsg: "Alibaba Cloud подключён ({site}). Официальные лимиты Token Plan готовы.",
+      aliyunFailedComplete: "Не удалось завершить вход Alibaba Cloud",
+      enterMgmtSave: "Введите management-ключ, чтобы сохранить credential.",
+      saving: "Сохранение credential...",
+      connectedOfficial: "Подключено ({label}) с официальными лимитами Token Plan. Возврат в CLIProxyAPI...",
+      connectedNoOfficial: "Сохранён API-ключ ({label}) без официальных лимитов (вход в аккаунт: {status}). Работает локальный учёт. Возврат в CLIProxyAPI...",
+      connectedPlain: "Подключено ({label}). Возврат в CLIProxyAPI...",
+      saveFailed: "Ошибка сохранения"
+    },
+    zh: {
+      docTitle: "连接 Qwen/Alibaba Cloud — CLIProxyAPI",
+      title: "Qwen/Alibaba Cloud",
+      subtitle: "连接 Token Plan 或 PAYG API Key",
+      pill: "API Key 推理 · 可选 OAuth 获取限额",
+      credentials: "凭据",
+      apiKeyLabel: "API Key",
+      apiKeyPlaceholder: "sk-sp-... (Token Plan) 或 sk-... (PAYG)",
+      waitingKey: "等待输入 API Key",
+      credentialsHint: "在 QwenCloud 或 Alibaba Cloud Model Studio 控制台创建 Key。官方端点会根据 Key 前缀和区域自动选择。",
+      routingTitle: "路由与 Key 选项",
+      regionLabel: "区域",
+      planLabel: "套餐",
+      planAuto: "自动（按 Key 前缀）",
+      planAutoShort: "自动",
+      planToken: "Token Plan",
+      planPayg: "按量付费",
+      editionLabel: "Token Plan 版本",
+      labelLabel: "标签（可选）",
+      labelPlaceholder: "例如 My Token Plan",
+      advanced: "高级 · 自定义 Base URL",
+      baseUrlLabel: "Base URL（可选）",
+      baseUrlHint: "留空使用官方 QwenCloud / Alibaba Cloud 端点。",
+      limitsTitle: "官方 Token Plan 限额",
+      optional: "（可选）",
+      limitsHint: "API Key 用于推理。通过 OAuth 连接 QwenCloud 或 Alibaba Cloud 账号可获取官方 Token Plan 限额（5 小时 / 天 / 周 / 月用量及重置时间）。不连接时显示本地统计。",
+      quotaSource: "额度来源",
+      sourceQwen: "QwenCloud",
+      sourceQwenSub: "device flow",
+      sourceAlibaba: "Alibaba Cloud",
+      sourceAlibabaSub: "OAuth callback",
+      qwenConnect: "连接 QwenCloud 账号",
+      qwenConnected: "已连接 ✓",
+      siteLabel: "Alibaba Cloud 站点",
+      siteIntl: "国际站 (ap-southeast-1)",
+      siteDomestic: "国内站 (中国 / cn-beijing)",
+      aliyunStart: "打开 Alibaba Cloud 登录",
+      aliyunCallbackLabel: "Callback URL",
+      aliyunCallbackPlaceholder: "http://127.0.0.1:12345/oauth/callback?code=...&state=...",
+      aliyunCallbackHint: "登录后浏览器会跳转到 127.0.0.1:12345 并显示连接错误 — 请复制地址栏中的完整 URL 并粘贴到这里。",
+      aliyunComplete: "完成 Alibaba Cloud 登录",
+      aliyunConnected: "已连接 ✓",
+      mgmtTitle: "Management key",
+      mgmtHint: "仅当登录 CLIProxyAPI 时勾选“记住密码”，浏览器才会保存 management key。请在此输入以保存凭据，或重新登录并勾选记住密码。",
+      mgmtLabel: "Management key",
+      mgmtPlaceholder: "CLIProxyAPI management key",
+      save: "保存并连接",
+      saved: "已连接 ✓",
+      foot1: "由",
+      foot2: "凭据保存在 auth-dir 中",
+      badgeToken: "Token Plan",
+      badgePayg: "PAYG",
+      badgeUnrecognized: "无法识别的 Key 前缀（应为 sk-sp- 或 sk-）",
+      tokenPlan: "Token Plan",
+      payg: "按量付费",
+      routingSummary: "{region} · {plan}",
+      checkingMgmt: "正在检查 management key...",
+      enterMgmtQwen: "请输入 management key 以连接 QwenCloud 账号。",
+      enterMgmtPoll: "请输入 management key 以轮询 QwenCloud 登录。",
+      startingQwen: "正在启动 QwenCloud 账号登录...",
+      qwenFailedStart: "无法启动 QwenCloud 账号登录",
+      waitingQwen: "等待在 QwenCloud 标签页中确认...",
+      waitingQwenStatus: "等待在 QwenCloud 标签页中确认（{status}）...",
+      connectedWho: "已连接：{who}。官方 Token Plan 限额已就绪。",
+      qwenAccount: "QwenCloud 账号",
+      qwenFailed: "账号登录失败：{status}。请点击按钮重试。",
+      aliyunCheckMgmt: "正在检查 management key...",
+      aliyunEnterMgmtStart: "请输入 management key 以开始 Alibaba Cloud 登录。",
+      aliyunStarting: "正在启动 Alibaba Cloud 登录...",
+      aliyunStartWarn: "登录并授权后，将完整 callback URL 粘贴到下方。",
+      aliyunFailedStart: "无法启动 Alibaba Cloud 登录",
+      aliyunPasteFirst: "请先粘贴完整 callback URL。",
+      aliyunEnterMgmtComplete: "请输入 management key 以完成 Alibaba Cloud 登录。",
+      aliyunExchanging: "正在交换授权码...",
+      aliyunConnectedMsg: "已连接 Alibaba Cloud（{site}）。官方 Token Plan 限额已就绪。",
+      aliyunFailedComplete: "Alibaba Cloud 登录完成失败",
+      enterMgmtSave: "请输入 management key 以保存凭据。",
+      saving: "正在保存凭据...",
+      connectedOfficial: "已连接（{label}），官方 Token Plan 限额已启用。正在返回 CLIProxyAPI...",
+      connectedNoOfficial: "已保存 API Key（{label}），未启用官方限额（账号登录：{status}）。本地统计已启用。正在返回 CLIProxyAPI...",
+      connectedPlain: "已连接（{label}）。正在返回 CLIProxyAPI...",
+      saveFailed: "保存失败"
+    }
+  };
+
+  let currentLang = (() => {
+    try {
+      const saved = localStorage.getItem("qwencloud-login-lang");
+      if (saved && I18N[saved]) return saved;
+    } catch (e) {}
+    const nav = (navigator.language || "en").toLowerCase();
+    if (nav.startsWith("ru")) return "ru";
+    if (nav.startsWith("zh")) return "zh";
+    return "en";
+  })();
+
+  function t(key, params) {
+    const dict = I18N[currentLang] || I18N.en;
+    let text = dict[key] ?? I18N.en[key] ?? key;
+    if (params) {
+      Object.keys(params).forEach((name) => {
+        text = text.split("{" + name + "}").join(String(params[name]));
+      });
+    }
+    return text;
+  }
+
+  function applyI18n() {
+    document.documentElement.lang = currentLang === "zh" ? "zh-CN" : currentLang;
+    document.title = t("docTitle");
+    document.querySelectorAll("[data-i18n]").forEach((el) => {
+      el.textContent = t(el.getAttribute("data-i18n"));
+    });
+    document.querySelectorAll("[data-i18n-placeholder]").forEach((el) => {
+      el.setAttribute("placeholder", t(el.getAttribute("data-i18n-placeholder")));
+    });
+    document.querySelectorAll(".lang-btn").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.lang === currentLang);
+    });
+    if (oauthBtn.textContent.includes("✓")) oauthBtn.textContent = t("qwenConnected");
+    if (aliyunCompleteBtn.textContent.includes("✓")) aliyunCompleteBtn.textContent = t("aliyunConnected");
+    if (saveBtn.textContent.includes("✓")) saveBtn.textContent = t("saved");
+    updateBadge();
+    updateRoutingSummary();
+  }
+
   const params = new URLSearchParams(window.location.search);
   const state = params.get("state") || "";
   const saveUrl = "/v0/management/qwencloud-apikey/save?state=" + encodeURIComponent(state);
@@ -368,7 +774,7 @@
   const oauthStatus = document.getElementById("oauthStatus");
   const oauthLink = document.getElementById("oauthLink");
   const oauthSourceEl = document.getElementById("oauthSource");
-  const aliyunSiteWrap = document.getElementById("aliyunSiteWrap");
+  const sourceSwitch = document.getElementById("sourceSwitch");
   const aliyunSiteEl = document.getElementById("aliyunSite");
   const qwenOAuthPanel = document.getElementById("qwenOAuthPanel");
   const alibabaOAuthPanel = document.getElementById("alibabaOAuthPanel");
@@ -377,6 +783,7 @@
   const aliyunCallbackEl = document.getElementById("aliyunCallback");
   const aliyunCompleteBtn = document.getElementById("aliyunCompleteBtn");
   const aliyunStatus = document.getElementById("aliyunStatus");
+  const routingSummary = document.getElementById("routingSummary");
   let pollTimer = null;
   let oauthActive = false;
   let oauthComplete = false;
@@ -401,26 +808,45 @@
     if (choice === "token_plan" || choice === "payg") return choice;
     return key.startsWith("sk-sp-") ? "token_plan" : "payg";
   }
+  function planLabelFor(plan) {
+    return plan === "token_plan" ? t("tokenPlan") : t("payg");
+  }
   function updateBadge() {
     const key = apiKeyEl.value.trim();
     if (!key) {
       planBadge.className = "badge";
-      planBadge.textContent = "Waiting for API key";
+      planBadge.textContent = t("waitingKey");
       return;
     }
     if (!key.startsWith("sk-")) {
       planBadge.className = "badge warn";
-      planBadge.textContent = "Unrecognized key prefix (expected sk-sp- or sk-)";
+      planBadge.textContent = t("badgeUnrecognized");
       return;
     }
     const plan = effectivePlan(key);
     const base = baseUrlEl.value.trim().replace(/\/+$/, "") || (plan === "token_plan" ? tokenPlanBase : paygBase());
     planBadge.className = "badge ok";
-    planBadge.textContent = (plan === "token_plan" ? "Token Plan" : "PAYG") + " · " + base;
+    planBadge.textContent = (plan === "token_plan" ? t("badgeToken") : t("badgePayg")) + " · " + base;
   }
-  [apiKeyEl, regionEl, planEl, baseUrlEl].forEach(el => {
-    el.addEventListener("input", updateBadge);
-    el.addEventListener("change", updateBadge);
+  function updateRoutingSummary() {
+    const key = apiKeyEl.value.trim();
+    const plan = key ? effectivePlan(key) : (planEl.value === "auto" ? "token_plan" : planEl.value);
+    const displayPlan = planEl.value === "auto" && !key ? t("planAutoShort") : planLabelFor(plan);
+    routingSummary.textContent = t("routingSummary", { region: regionEl.value, plan: displayPlan });
+  }
+  [apiKeyEl, regionEl, planEl, baseUrlEl].forEach((el) => {
+    el.addEventListener("input", () => { updateBadge(); updateRoutingSummary(); });
+    el.addEventListener("change", () => { updateBadge(); updateRoutingSummary(); });
+  });
+
+  document.querySelectorAll(".lang-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const lang = btn.dataset.lang;
+      if (!I18N[lang] || lang === currentLang) return;
+      currentLang = lang;
+      try { localStorage.setItem("qwencloud-login-lang", lang); } catch (e) {}
+      applyI18n();
+    });
   });
 
   function setStatus(kind, msg) {
@@ -468,6 +894,42 @@
     oauthStatus.className = "status show " + kind;
     oauthStatus.textContent = msg;
   }
+  function setAliyunStatus(kind, msg) {
+    aliyunStatus.className = "status show " + kind;
+    aliyunStatus.textContent = msg;
+  }
+
+  function setSource(value) {
+    if (value !== "qwencloud" && value !== "alibaba") value = "qwencloud";
+    oauthSourceEl.value = value;
+    sourceSwitch.dataset.source = value;
+    sourceSwitch.querySelectorAll(".source-option").forEach((btn) => {
+      const active = btn.dataset.value === value;
+      btn.classList.toggle("active", active);
+      btn.setAttribute("aria-checked", active ? "true" : "false");
+    });
+    const alibaba = value === "alibaba";
+    qwenOAuthPanel.style.display = alibaba ? "none" : "block";
+    alibabaOAuthPanel.style.display = alibaba ? "block" : "none";
+    if (alibaba && !aliyunSiteTouched) {
+      aliyunSiteEl.value = regionEl.value === "cn-beijing" ? "domestic" : "international";
+    }
+    if (aliyunStartBtn.disabled && !aliyunCompleteBtn.textContent.includes("✓")) {
+      aliyunStartBtn.disabled = false;
+    }
+  }
+
+  sourceSwitch.querySelectorAll(".source-option").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      if (btn.dataset.value === oauthSourceEl.value) return;
+      if (pollTimer) clearTimeout(pollTimer);
+      oauthActive = false;
+      oauthBtn.disabled = false;
+      aliyunCompleteBtn.disabled = false;
+      setSource(btn.dataset.value);
+    });
+  });
+  aliyunSiteEl.addEventListener("change", () => { aliyunSiteTouched = true; });
 
   function scheduleOAuthPoll(ms) {
     if (pollTimer) clearTimeout(pollTimer);
@@ -480,7 +942,7 @@
     if (!mgmtKey) {
       oauthActive = false;
       oauthBtn.disabled = false;
-      setOAuthStatus("warn", "Enter the management key to poll QwenCloud login.");
+      setOAuthStatus("warn", t("enterMgmtPoll"));
       return;
     }
     try {
@@ -499,21 +961,21 @@
       }
       if (data.status === "complete") {
         const user = data.user || {};
-        const who = user.email || user.aliyun_id || "QwenCloud account";
+        const who = user.email || user.aliyun_id || t("qwenAccount");
         oauthComplete = true;
         oauthActive = false;
-        oauthBtn.textContent = "Connected ✓";
+        oauthBtn.textContent = t("qwenConnected");
         oauthBtn.disabled = true;
         oauthLink.classList.remove("show");
-        setOAuthStatus("ok", "Connected: " + who + ". Official Token Plan limits are ready.");
+        setOAuthStatus("ok", t("connectedWho", { who }));
         return;
       }
       if (data.status === "authorization_pending" || data.status === "slow_down") {
-        setOAuthStatus("warn", "Waiting for approval in the QwenCloud tab (" + data.status + ")...");
+        setOAuthStatus("warn", t("waitingQwenStatus", { status: data.status }));
         scheduleOAuthPoll(data.status === "slow_down" ? 5000 : 2000);
         return;
       }
-      setOAuthStatus("err", "Account login failed: " + data.status + ". Click the button to try again.");
+      setOAuthStatus("err", t("qwenFailed", { status: data.status }));
       oauthActive = false;
       oauthBtn.disabled = false;
     } catch (e) {
@@ -524,14 +986,14 @@
   oauthBtn.addEventListener("click", async () => {
     if (pollTimer) clearTimeout(pollTimer);
     oauthBtn.disabled = true;
-    setOAuthStatus("warn", "Checking management key...");
+    setOAuthStatus("warn", t("checkingMgmt"));
     const mgmtKey = await ensureManagementKey();
     if (!mgmtKey) {
-      setOAuthStatus("warn", "Enter the management key to connect your QwenCloud account.");
+      setOAuthStatus("warn", t("enterMgmtQwen"));
       oauthBtn.disabled = false;
       return;
     }
-    setOAuthStatus("warn", "Starting QwenCloud account login...");
+    setOAuthStatus("warn", t("startingQwen"));
     try {
       const res = await fetch("/v0/management/qwencloud-apikey/oauth/start?state=" + encodeURIComponent(state), {
         method: "POST",
@@ -546,14 +1008,14 @@
         return;
       }
       oauthLink.href = data.verification_url;
-      oauthLink.textContent = "Open verification link: " + data.verification_url;
+      oauthLink.textContent = data.verification_url;
       oauthLink.classList.add("show");
       window.open(data.verification_url, "_blank", "noopener");
-      setOAuthStatus("warn", "Waiting for approval in the QwenCloud tab...");
+      setOAuthStatus("warn", t("waitingQwen"));
       oauthActive = true;
       scheduleOAuthPoll((data.interval || 3) * 1000);
     } catch (e) {
-      setOAuthStatus("err", "Failed to start QwenCloud account login");
+      setOAuthStatus("err", t("qwenFailedStart"));
       oauthBtn.disabled = false;
     }
   });
@@ -565,41 +1027,16 @@
     }
   });
 
-  function setAliyunStatus(kind, msg) {
-    aliyunStatus.className = "status show " + kind;
-    aliyunStatus.textContent = msg;
-  }
-
-  function syncOAuthSourceUI() {
-    const alibaba = oauthSourceEl.value === "alibaba";
-    qwenOAuthPanel.style.display = alibaba ? "none" : "block";
-    alibabaOAuthPanel.style.display = alibaba ? "block" : "none";
-    aliyunSiteWrap.style.display = alibaba ? "block" : "none";
-    if (alibaba && !aliyunSiteTouched) {
-      aliyunSiteEl.value = regionEl.value === "cn-beijing" ? "domestic" : "international";
-    }
-  }
-
-  oauthSourceEl.addEventListener("change", () => {
-    if (pollTimer) clearTimeout(pollTimer);
-    oauthActive = false;
-    oauthBtn.disabled = false;
-    aliyunCompleteBtn.disabled = false;
-    syncOAuthSourceUI();
-  });
-  aliyunSiteEl.addEventListener("change", () => { aliyunSiteTouched = true; });
-  syncOAuthSourceUI();
-
   aliyunStartBtn.addEventListener("click", async () => {
     aliyunStartBtn.disabled = true;
-    setAliyunStatus("warn", "Checking management key...");
+    setAliyunStatus("warn", t("aliyunCheckMgmt"));
     const mgmtKey = await ensureManagementKey();
     if (!mgmtKey) {
-      setAliyunStatus("warn", "Enter the management key to start Alibaba Cloud login.");
+      setAliyunStatus("warn", t("aliyunEnterMgmtStart"));
       aliyunStartBtn.disabled = false;
       return;
     }
-    setAliyunStatus("warn", "Starting Alibaba Cloud login...");
+    setAliyunStatus("warn", t("aliyunStarting"));
     try {
       const site = aliyunSiteEl.value;
       const res = await fetch("/v0/management/qwencloud-apikey/oauth/alibaba/start?state=" + encodeURIComponent(state), {
@@ -615,12 +1052,13 @@
         return;
       }
       aliyunLink.href = data.authorization_url;
-      aliyunLink.textContent = "Open authorization link: " + data.authorization_url;
+      aliyunLink.textContent = data.authorization_url;
       aliyunLink.classList.add("show");
       window.open(data.authorization_url, "_blank", "noopener");
-      setAliyunStatus("warn", "Sign in and approve access, then paste the full callback URL below.");
+      setAliyunStatus("warn", t("aliyunStartWarn"));
+      aliyunCallbackEl.focus();
     } catch (e) {
-      setAliyunStatus("err", "Failed to start Alibaba Cloud login");
+      setAliyunStatus("err", t("aliyunFailedStart"));
       aliyunStartBtn.disabled = false;
     }
   });
@@ -629,17 +1067,17 @@
     aliyunCompleteBtn.disabled = true;
     const callbackUrl = aliyunCallbackEl.value.trim();
     if (!callbackUrl) {
-      setAliyunStatus("warn", "Paste the full callback URL first.");
+      setAliyunStatus("warn", t("aliyunPasteFirst"));
       aliyunCompleteBtn.disabled = false;
       return;
     }
     const mgmtKey = await ensureManagementKey();
     if (!mgmtKey) {
-      setAliyunStatus("warn", "Enter the management key to complete Alibaba Cloud login.");
+      setAliyunStatus("warn", t("aliyunEnterMgmtComplete"));
       aliyunCompleteBtn.disabled = false;
       return;
     }
-    setAliyunStatus("warn", "Exchanging authorization code...");
+    setAliyunStatus("warn", t("aliyunExchanging"));
     try {
       const site = aliyunSiteEl.value;
       const res = await fetch("/v0/management/qwencloud-apikey/oauth/alibaba/complete?state=" + encodeURIComponent(state), {
@@ -654,12 +1092,12 @@
         aliyunCompleteBtn.disabled = false;
         return;
       }
-      setAliyunStatus("ok", "Connected to Alibaba Cloud (" + (data.site || site) + "). Official Token Plan limits are ready.");
-      aliyunCompleteBtn.textContent = "Connected ✓";
+      setAliyunStatus("ok", t("aliyunConnectedMsg", { site: data.site || site }));
+      aliyunCompleteBtn.textContent = t("aliyunConnected");
       aliyunStartBtn.disabled = true;
       aliyunLink.classList.remove("show");
     } catch (e) {
-      setAliyunStatus("err", "Alibaba Cloud login completion failed");
+      setAliyunStatus("err", t("aliyunFailedComplete"));
       aliyunCompleteBtn.disabled = false;
     }
   });
@@ -667,14 +1105,14 @@
   document.getElementById("loginForm").addEventListener("submit", async (e) => {
     e.preventDefault();
     saveBtn.disabled = true;
-    setStatus("warn", "Checking management key...");
+    setStatus("warn", t("checkingMgmt"));
     const mgmtKey = await ensureManagementKey();
     if (!mgmtKey) {
-      setStatus("warn", "Enter the management key to save this credential.");
+      setStatus("warn", t("enterMgmtSave"));
       saveBtn.disabled = false;
       return;
     }
-    setStatus("warn", "Saving credential...");
+    setStatus("warn", t("saving"));
     try {
       const res = await fetch(saveUrl, {
         method: "POST",
@@ -698,23 +1136,24 @@
         saveBtn.disabled = false;
         return;
       }
+      const label = data.label || "Qwen/Alibaba Cloud";
       if (data.oauth_connected) {
-        setStatus("ok", "Connected (" + (data.label || "Qwen/Alibaba Cloud") + ") with official Token Plan limits. Returning to CLIProxyAPI...");
+        setStatus("ok", t("connectedOfficial", { label }));
       } else if (data.oauth_status && data.oauth_status !== "not_started" && data.oauth_status !== "complete") {
-        setStatus("warn", "Saved API key (" + (data.label || "Qwen/Alibaba Cloud") + ") without official limits (account login: " + data.oauth_status + "). Local usage limits are active. Returning to CLIProxyAPI...");
+        setStatus("warn", t("connectedNoOfficial", { label, status: data.oauth_status }));
       } else {
-        setStatus("ok", "Connected (" + (data.label || "Qwen/Alibaba Cloud") + "). Returning to CLIProxyAPI...");
+        setStatus("ok", t("connectedPlain", { label }));
       }
-      saveBtn.textContent = "Connected ✓";
+      saveBtn.textContent = t("saved");
       setTimeout(() => { window.location.replace("/management.html"); }, 1200);
     } catch (err) {
-      setStatus("err", "Save failed");
+      setStatus("err", t("saveFailed"));
       saveBtn.disabled = false;
     }
   });
 
   ensureManagementKey();
-  updateBadge();
+  applyI18n();
 })();
 </script>
 </body>
