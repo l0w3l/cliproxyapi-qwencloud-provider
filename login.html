@@ -195,6 +195,15 @@
     box-shadow: 0 10px 26px rgba(124, 92, 255, 0.28);
   }
   .btn-primary:hover:not(:disabled) { filter: brightness(1.08); transform: translateY(-1px); }
+  .btn-oauth {
+    margin-top: 4px;
+    color: var(--text);
+    background: linear-gradient(120deg, rgba(124, 92, 255, 0.18), rgba(255, 107, 0, 0.14));
+    border: 1px solid var(--border-strong);
+  }
+  .btn-oauth:hover:not(:disabled) { filter: brightness(1.12); transform: translateY(-1px); }
+  .oauth-link { display: none; margin-top: 9px; font-size: 12.5px; color: var(--purple-soft); word-break: break-all; }
+  .oauth-link.show { display: block; }
   .status {
     margin-top: 12px;
     padding: 10px 12px;
@@ -224,7 +233,7 @@
       <div>
         <h1>Qwen/Alibaba Cloud</h1>
         <p class="sub">Connect a Token Plan or PAYG API key</p>
-        <span class="pill">API key only · No OAuth</span>
+        <span class="pill">API key inference · optional OAuth for limits</span>
       </div>
     </div>
 
@@ -285,6 +294,17 @@
         </details>
       </section>
 
+      <section class="section">
+        <div class="section-title">Official Token Plan limits <span style="font-weight:500;text-transform:none;letter-spacing:0;color:var(--faint)">(optional)</span></div>
+        <div class="hint" style="margin-top:0">
+          API key is used for inference. Connect your QwenCloud account via OAuth to show the official
+          Token Plan tier, remaining days and 5-hour / weekly / monthly limits. Without it, local counters are shown.
+        </div>
+        <button type="button" id="oauthBtn" class="btn-oauth">Connect QwenCloud account</button>
+        <div id="oauthStatus" class="status"></div>
+        <a id="oauthLink" class="oauth-link" target="_blank" rel="noopener"></a>
+      </section>
+
       <section class="section" id="mgmtSection" style="display:none">
         <div class="section-title">Management key</div>
         <div class="hint" style="margin-top:0">
@@ -317,6 +337,12 @@
   const formStatus = document.getElementById("formStatus");
   const mgmtSection = document.getElementById("mgmtSection");
   const mgmtKeyEl = document.getElementById("mgmtKey");
+  const oauthBtn = document.getElementById("oauthBtn");
+  const oauthStatus = document.getElementById("oauthStatus");
+  const oauthLink = document.getElementById("oauthLink");
+  let pollTimer = null;
+  let oauthActive = false;
+  let oauthComplete = false;
 
   regionEl.value = document.body.dataset.defaultRegion || "ap-southeast-1";
 
@@ -400,6 +426,107 @@
     return "";
   }
 
+  function setOAuthStatus(kind, msg) {
+    oauthStatus.className = "status show " + kind;
+    oauthStatus.textContent = msg;
+  }
+
+  function scheduleOAuthPoll(ms) {
+    if (pollTimer) clearTimeout(pollTimer);
+    pollTimer = setTimeout(pollOAuth, ms);
+  }
+
+  async function pollOAuth() {
+    if (!oauthActive) return;
+    const mgmtKey = readManagementKey() || mgmtKeyEl.value.trim();
+    if (!mgmtKey) {
+      oauthActive = false;
+      oauthBtn.disabled = false;
+      setOAuthStatus("warn", "Enter the management key to poll QwenCloud login.");
+      return;
+    }
+    try {
+      const res = await fetch("/v0/management/qwencloud-apikey/oauth/poll?state=" + encodeURIComponent(state), {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "Authorization": "Bearer " + mgmtKey },
+        body: JSON.stringify({ state, region: regionEl.value })
+      });
+      let data = {};
+      try { data = await res.json(); } catch (e) {}
+      if (!res.ok) {
+        setOAuthStatus("err", data.error || ("HTTP " + res.status));
+        oauthActive = false;
+        oauthBtn.disabled = false;
+        return;
+      }
+      if (data.status === "complete") {
+        const user = data.user || {};
+        const who = user.email || user.aliyun_id || "QwenCloud account";
+        oauthComplete = true;
+        oauthActive = false;
+        oauthBtn.textContent = "Connected ✓";
+        oauthBtn.disabled = true;
+        oauthLink.classList.remove("show");
+        setOAuthStatus("ok", "Connected: " + who + ". Official Token Plan limits are ready.");
+        return;
+      }
+      if (data.status === "authorization_pending" || data.status === "slow_down") {
+        setOAuthStatus("warn", "Waiting for approval in the QwenCloud tab (" + data.status + ")...");
+        scheduleOAuthPoll(data.status === "slow_down" ? 5000 : 2000);
+        return;
+      }
+      setOAuthStatus("err", "Account login failed: " + data.status + ". Click the button to try again.");
+      oauthActive = false;
+      oauthBtn.disabled = false;
+    } catch (e) {
+      scheduleOAuthPoll(4000);
+    }
+  }
+
+  oauthBtn.addEventListener("click", async () => {
+    if (pollTimer) clearTimeout(pollTimer);
+    oauthBtn.disabled = true;
+    setOAuthStatus("warn", "Checking management key...");
+    const mgmtKey = await ensureManagementKey();
+    if (!mgmtKey) {
+      setOAuthStatus("warn", "Enter the management key to connect your QwenCloud account.");
+      oauthBtn.disabled = false;
+      return;
+    }
+    setOAuthStatus("warn", "Starting QwenCloud account login...");
+    try {
+      const res = await fetch("/v0/management/qwencloud-apikey/oauth/start?state=" + encodeURIComponent(state), {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "Authorization": "Bearer " + mgmtKey },
+        body: JSON.stringify({ state, region: regionEl.value })
+      });
+      let data = {};
+      try { data = await res.json(); } catch (e) {}
+      if (!res.ok) {
+        setOAuthStatus("err", data.error || ("HTTP " + res.status));
+        oauthBtn.disabled = false;
+        return;
+      }
+      oauthLink.href = data.verification_url;
+      oauthLink.textContent = "Open verification link: " + data.verification_url;
+      oauthLink.classList.add("show");
+      window.open(data.verification_url, "_blank", "noopener");
+      setOAuthStatus("warn", "Waiting for approval in the QwenCloud tab...");
+      oauthActive = true;
+      scheduleOAuthPoll((data.interval || 3) * 1000);
+    } catch (e) {
+      setOAuthStatus("err", "Failed to start QwenCloud account login");
+      oauthBtn.disabled = false;
+    }
+  });
+
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && oauthActive) {
+      if (pollTimer) clearTimeout(pollTimer);
+      pollOAuth();
+    }
+  });
+
   document.getElementById("loginForm").addEventListener("submit", async (e) => {
     e.preventDefault();
     saveBtn.disabled = true;
@@ -434,9 +561,15 @@
         saveBtn.disabled = false;
         return;
       }
-      setStatus("ok", "Connected (" + (data.label || "Qwen/Alibaba Cloud") + "). Returning to CLIProxyAPI...");
+      if (data.oauth_connected) {
+        setStatus("ok", "Connected (" + (data.label || "Qwen/Alibaba Cloud") + ") with official Token Plan limits. Returning to CLIProxyAPI...");
+      } else if (data.oauth_status && data.oauth_status !== "not_started" && data.oauth_status !== "complete") {
+        setStatus("warn", "Saved API key (" + (data.label || "Qwen/Alibaba Cloud") + ") without official limits (account login: " + data.oauth_status + "). Local usage limits are active. Returning to CLIProxyAPI...");
+      } else {
+        setStatus("ok", "Connected (" + (data.label || "Qwen/Alibaba Cloud") + "). Returning to CLIProxyAPI...");
+      }
       saveBtn.textContent = "Connected ✓";
-      setTimeout(() => { window.location.replace("/management.html"); }, 900);
+      setTimeout(() => { window.location.replace("/management.html"); }, 1200);
     } catch (err) {
       setStatus("err", "Save failed");
       saveBtn.disabled = false;

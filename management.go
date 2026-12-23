@@ -27,6 +27,8 @@ var logoAsset []byte
 const (
 	loginSessionTTL      = 10 * time.Minute
 	saveManagementPath   = "/qwencloud-apikey/save"
+	oauthStartPath       = "/qwencloud-apikey/oauth/start"
+	oauthPollPath        = "/qwencloud-apikey/oauth/poll"
 	loginResourcePath    = "/login"
 	logoResourcePath     = "/logo.svg"
 	defaultResourceBase  = "/v0/resource/plugins/qwencloud-apikey"
@@ -38,9 +40,21 @@ type loginSession struct {
 	state     string
 	createdAt time.Time
 	expiresAt time.Time
-	done      bool
-	authData  pluginapi.AuthData
-	errMsg    string
+
+	// Optional QwenCloud account OAuth (device flow) for official Token Plan limits.
+	clientID      string
+	deviceToken   string
+	codeVerifier  string
+	oauthRegion   string
+	oauthToken    string
+	oauthRefresh  string
+	oauthExpires  string
+	oauthUser     controlUser
+	oauthComplete bool
+
+	done     bool
+	authData pluginapi.AuthData
+	errMsg   string
 }
 
 func loginRandomState() string {
@@ -72,6 +86,18 @@ func (a *authProvider) RegisterManagement(_ context.Context, req pluginapi.Manag
 				Method:      http.MethodPost,
 				Path:        saveManagementPath,
 				Description: "Save a QwenCloud / Alibaba Cloud API key login",
+				Handler:     a,
+			},
+			{
+				Method:      http.MethodPost,
+				Path:        oauthStartPath,
+				Description: "Start QwenCloud account OAuth for official Token Plan limits",
+				Handler:     a,
+			},
+			{
+				Method:      http.MethodPost,
+				Path:        oauthPollPath,
+				Description: "Poll QwenCloud account OAuth for official Token Plan limits",
 				Handler:     a,
 			},
 		},
@@ -172,6 +198,10 @@ func (a *authProvider) HandleManagement(_ context.Context, req pluginapi.Managem
 		return a.handleLoginPage(req), nil
 	case method == http.MethodPost && (strings.HasSuffix(path, saveManagementPath) || strings.HasSuffix(path, "/save")):
 		return a.handleSaveLogin(req), nil
+	case method == http.MethodPost && strings.HasSuffix(path, oauthStartPath):
+		return a.handleOAuthStart(req), nil
+	case method == http.MethodPost && strings.HasSuffix(path, oauthPollPath):
+		return a.handleOAuthPoll(req), nil
 	default:
 		return managementJSON(http.StatusNotFound, map[string]string{"error": "route not found"}), nil
 	}
@@ -267,6 +297,27 @@ func (a *authProvider) handleSaveLogin(req pluginapi.ManagementRequest) pluginap
 	if planChoice == "" {
 		planChoice = "auto"
 	}
+	// Final synchronous OAuth poll when the user saves right after approving in another tab.
+	oauthStatus := "not_started"
+	sess.mu.Lock()
+	hasOAuthFlow := sess.deviceToken != "" && !sess.oauthComplete
+	alreadyComplete := sess.oauthComplete
+	sess.mu.Unlock()
+	if alreadyComplete {
+		oauthStatus = "complete"
+	} else if hasOAuthFlow {
+		pollCtx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+		st, _, pollErr := a.pollOAuthOnce(pollCtx, sess)
+		cancel()
+		if pollErr != nil {
+			oauthStatus = "error"
+		} else if st != "" {
+			oauthStatus = st
+		}
+	}
+	if oauthStatus == "authorization_pending" || oauthStatus == "slow_down" {
+		return managementJSON(http.StatusConflict, map[string]string{"error": "QwenCloud account login is still pending. Approve it in the opened tab, then save again."})
+	}
 	fields := map[string]any{
 		"type":      providerID,
 		"auth_kind": "apikey",
@@ -292,6 +343,20 @@ func (a *authProvider) handleSaveLogin(req pluginapi.ManagementRequest) pluginap
 	if in.Priority != nil {
 		fields["priority"] = *in.Priority
 	}
+	sess.mu.Lock()
+	if sess.oauthToken != "" {
+		fields["oauth_access_token"] = sess.oauthToken
+		fields["oauth_refresh_token"] = sess.oauthRefresh
+		fields["oauth_expires_at"] = sess.oauthExpires
+		fields["oauth_client_id"] = sess.clientID
+	}
+	if sess.oauthUser.Email != "" {
+		fields["email"] = sess.oauthUser.Email
+	}
+	if sess.oauthUser.AliyunID != "" {
+		fields["aliyun_id"] = sess.oauthUser.AliyunID
+	}
+	sess.mu.Unlock()
 	switch planChoice {
 	case "auto", "":
 		if strings.HasPrefix(apiKey, "sk-sp-") {
@@ -326,12 +391,147 @@ func (a *authProvider) handleSaveLogin(req pluginapi.ManagementRequest) pluginap
 	sess.errMsg = ""
 	sess.mu.Unlock()
 	return managementJSON(http.StatusOK, map[string]any{
-		"ok":        true,
-		"id":        authData.ID,
-		"label":     authData.Label,
-		"plan_type": string(ac.Plan),
-		"base_url":  ac.BaseURL,
+		"ok":              true,
+		"id":              authData.ID,
+		"label":           authData.Label,
+		"plan_type":       string(ac.Plan),
+		"base_url":        ac.BaseURL,
+		"oauth_connected": ac.OAuthAccessToken != "",
+		"oauth_status":    oauthStatus,
 	})
+}
+
+func (a *authProvider) controlClient(region string) *controlClient {
+	if a.controlForRegion != nil {
+		return a.controlForRegion(region)
+	}
+	return newControlClient(region)
+}
+
+type loginStateRequest struct {
+	State  string `json:"state"`
+	Region string `json:"region"`
+}
+
+func (a *authProvider) resolveRequestSession(body []byte, queryState string) (*loginSession, loginStateRequest, pluginapi.ManagementResponse, bool) {
+	var in loginStateRequest
+	if len(body) > 0 {
+		if err := json.Unmarshal(body, &in); err != nil {
+			return nil, in, managementJSON(http.StatusBadRequest, map[string]string{"error": "invalid request"}), false
+		}
+	}
+	if strings.TrimSpace(in.State) == "" {
+		in.State = strings.TrimSpace(queryState)
+	}
+	state := strings.TrimSpace(in.State)
+	sess := a.getSession(state)
+	if sess == nil {
+		return nil, in, managementJSON(http.StatusBadRequest, map[string]string{"error": "Login session expired. Start login again."}), false
+	}
+	if time.Now().After(sess.expiresAt) {
+		a.removeLoginSession(state)
+		return nil, in, managementJSON(http.StatusBadRequest, map[string]string{"error": "Login session timed out. Start login again."}), false
+	}
+	region := strings.ToLower(strings.TrimSpace(in.Region))
+	if region == "" {
+		region = a.cfg.Region
+	}
+	if !regionPattern.MatchString(region) {
+		return nil, in, managementJSON(http.StatusBadRequest, map[string]string{"error": "invalid region"}), false
+	}
+	in.Region = region
+	return sess, in, pluginapi.ManagementResponse{}, true
+}
+
+func (a *authProvider) handleOAuthStart(req pluginapi.ManagementRequest) pluginapi.ManagementResponse {
+	sess, in, errResp, ok := a.resolveRequestSession(req.Body, req.Query.Get("state"))
+	if !ok {
+		return errResp
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	init, err := a.controlClient(in.Region).StartDeviceFlow(ctx)
+	if err != nil {
+		return managementJSON(http.StatusBadGateway, map[string]string{"error": "Could not start QwenCloud account login. Try again."})
+	}
+	sess.mu.Lock()
+	sess.clientID = init.ClientID
+	sess.deviceToken = init.Token
+	sess.codeVerifier = init.CodeVerifier
+	sess.oauthRegion = in.Region
+	sess.oauthComplete = false
+	sess.oauthToken = ""
+	sess.oauthRefresh = ""
+	sess.oauthExpires = ""
+	sess.oauthUser = controlUser{}
+	sess.mu.Unlock()
+	return managementJSON(http.StatusOK, map[string]any{
+		"verification_url": init.VerificationURL,
+		"expires_in":       init.ExpiresIn,
+		"interval":         init.Interval,
+	})
+}
+
+func (a *authProvider) pollOAuthOnce(ctx context.Context, sess *loginSession) (string, controlUser, error) {
+	sess.mu.Lock()
+	if sess.oauthComplete {
+		user := sess.oauthUser
+		sess.mu.Unlock()
+		return "complete", user, nil
+	}
+	clientID, token, verifier, region := sess.clientID, sess.deviceToken, sess.codeVerifier, sess.oauthRegion
+	sess.mu.Unlock()
+	if clientID == "" || token == "" {
+		return "not_started", controlUser{}, nil
+	}
+	client := a.controlClient(region)
+	poll, err := client.PollDeviceFlow(ctx, clientID, token, verifier)
+	if err != nil {
+		return "", controlUser{}, err
+	}
+	if poll.Status != "complete" || poll.AccessToken == "" {
+		return poll.Status, controlUser{}, nil
+	}
+	user := poll.User
+	if user.Email == "" && user.AliyunID == "" {
+		if info, infoErr := client.GetAccountInfo(ctx, poll.AccessToken); infoErr == nil {
+			user = info
+		}
+	}
+	sess.mu.Lock()
+	sess.oauthToken = poll.AccessToken
+	sess.oauthRefresh = poll.RefreshToken
+	sess.oauthExpires = poll.ExpiresAt
+	sess.oauthUser = user
+	sess.oauthComplete = true
+	sess.mu.Unlock()
+	return "complete", user, nil
+}
+
+func (a *authProvider) handleOAuthPoll(req pluginapi.ManagementRequest) pluginapi.ManagementResponse {
+	sess, _, errResp, ok := a.resolveRequestSession(req.Body, req.Query.Get("state"))
+	if !ok {
+		return errResp
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	status, user, err := a.pollOAuthOnce(ctx, sess)
+	if err != nil {
+		return managementJSON(http.StatusBadGateway, map[string]string{"error": "QwenCloud account login poll failed. Try again."})
+	}
+	if status == "not_started" {
+		return managementJSON(http.StatusBadRequest, map[string]string{"error": "QwenCloud account login not started"})
+	}
+	if status == "complete" {
+		return managementJSON(http.StatusOK, map[string]any{
+			"status": "complete",
+			"user": map[string]any{
+				"email":     user.Email,
+				"aliyun_id": user.AliyunID,
+			},
+		})
+	}
+	return managementJSON(http.StatusOK, map[string]any{"status": status})
 }
 
 func publicErrorMessage(err error) string {

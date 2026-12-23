@@ -3,20 +3,21 @@
 English | [Русский](README.ru.md)
 
 API-key provider plugin for QwenCloud and Alibaba Cloud Model Studio (Bailian).
-Provider and executor id: `qwen`; model namespace: `qwencloud`. No OAuth or browser login.
+Provider and executor id: `qwen`; model namespace: `qwencloud`. Inference uses an API key; account OAuth is optional for official Token Plan limits.
 
 Release/store plugin ID: `qwencloud-apikey` (the `qwencloud` ID is already used
 in the official CLIProxyAPI plugin store).
 
 ## Features
 
-- **API key only**: PAYG (`sk-`, `sk-ws-`) and Token Plan (`sk-sp-`) keys; no OAuth/device flow.
+- **API key inference**: PAYG (`sk-`, `sk-ws-`) and Token Plan (`sk-sp-`) keys; no browser OAuth app required.
 - **AI Providers connect page**: served by CLIProxyAPI itself at
   `/v0/resource/plugins/qwencloud-apikey/login`; works through local and remote Management UI.
 - **Automatic official endpoints**: `sk-sp-*` → Token Plan endpoint; `sk-*` / `sk-ws-*` → regional DashScope endpoint; region and custom base URL supported.
 - **Full live model catalog**: `GET <base_url>/models` with the API key for both Token Plan and PAYG, plus Token Plan metadata from the public cs-data catalog, last-good cache and static fallback.
 - **Reasoning support**: normalized thinking fields; `reasoning_content` preserved in JSON and SSE.
-- **Local usage limits**: per-auth request/token counters shown in Quota Management, with optional configured limits.
+- **Official Token Plan limits (optional OAuth)**: connect a QwenCloud account via device flow in the login page to show official Personal Token Plan tier, remaining days, and 5-hour / weekly / monthly usage with reset times.
+- **Local usage fallback**: per-auth request/token counters shown in Quota Management, with optional configured limits.
 - **Safe errors**: upstream failures mapped without leaking response bodies.
 
 ## Requirements
@@ -57,7 +58,9 @@ The `plugins.configs` key must match the library filename without `.so`.
    - `sk-sp-...` — Token Plan;
    - `sk-...` / `sk-ws-...` — PAYG.
    Region, edition (`PERSONAL` / `TEAM`), label and optional custom base URL can be set.
-5. Click **Save & Finish**.
+5. Optional: in **Official Token Plan limits**, click **Connect QwenCloud account**, approve the
+   device-flow link, and wait for **Connected**.
+6. Click **Save & Finish**.
 
 The page saves the credential through the Management API. If the browser does not have
 the remembered CLIProxyAPI management key, the page asks for it once.
@@ -92,7 +95,9 @@ Auth files use `type: qwen` (legacy `type: qwencloud` is also parsed):
 
 Optional fields: `base_url`, `excluded_models`, `quota_limits`, `enable_thinking`,
 `reasoning_effort`, `thinking_budget`, `preserve_thinking`, `proxy_url`,
-`weight`, `priority`.
+`weight`, `priority`. Account OAuth linking (official limits) stores
+`oauth_access_token`, `oauth_refresh_token`, `oauth_expires_at`,
+`oauth_client_id`, `email`, `aliyun_id`.
 
 An explicit `plan_type` must match the key prefix unless `base_url` is set.
 
@@ -144,32 +149,33 @@ One leading `qwencloud/` prefix is removed before the upstream request.
 
 ## Quotas
 
-QwenCloud/Alibaba Cloud quota endpoints are console/account endpoints and do not accept
-the `sk-*` / `sk-sp-*` API key. This plugin therefore shows local process usage only:
-
-- Counters are per auth ID (`AuthID`, falling back to `AuthIndex`).
-- Windows: fixed UTC `5h` blocks, UTC day, UTC week starting Monday, UTC month.
-- With `quota.limits` or per-auth `quota_limits` set, buckets show remaining fraction and reset time;
-  without limits, summary metrics are shown.
-- Failed calls count as a request with zero tokens.
-- Counters live in memory and reset on restart or plugin reload.
+- **Official Personal Token Plan limits (optional OAuth)**: the login page can link a QwenCloud
+  account through the official CLI device flow. The plugin exchanges the OAuth token for a CLI
+  access token and reads subscription, tier, remaining days, and 5h / weekly / monthly usage with
+  reset times from the QwenCloud cs-data endpoints.
+- **Local fallback**: without OAuth, with an expired OAuth token, or when the official request fails,
+  the plugin shows process-local usage: per-auth request/token counters, optional `quota.limits`
+  buckets, fixed UTC `5h` blocks, UTC day, UTC week (Monday), UTC month. Failed calls count as a
+  request with zero tokens. Counters reset on restart or plugin reload.
+- OAuth tokens are stored in the auth file. The QwenCloud device-flow endpoint does not expose a
+  refresh-token grant; reconnect the account when the token expires.
 
 ## Plugin store
 
-Version: `0.3.2` (tag `v0.3.2`).
+Version: `0.4.0` (tag `v0.4.0`).
 
 Release assets required by the store installer:
 
 ```text
-qwencloud-apikey_0.3.2_linux_amd64.zip
-qwencloud-apikey_0.3.2_linux_arm64.zip
+qwencloud-apikey_0.4.0_linux_amd64.zip
+qwencloud-apikey_0.4.0_linux_arm64.zip
 checksums.txt
 ```
 
 Each zip contains `qwencloud-apikey.so` at its root; `checksums.txt` uses
 `sha256sum` format. Tag `v*` triggers `.github/workflows/release.yml`.
 
-Local packaging: `./scripts/build-release.sh 0.3.2` (or with explicit targets).
+Local packaging: `./scripts/build-release.sh 0.4.0` (or with explicit targets).
 
 Custom store source (immediate):
 
@@ -182,7 +188,7 @@ plugins:
 
 Official store submission: publish the GitHub release, fork
 `router-for-me/CLIProxyAPI-Plugins-Store`, add the entry from `registry.json`
-to its `plugins` array, and open a PR with the repository URL, tag `v0.3.2`,
+to its `plugins` array, and open a PR with the repository URL, tag `v0.4.0`,
 and asset links.
 
 ## Tests

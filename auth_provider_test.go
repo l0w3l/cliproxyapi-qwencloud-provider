@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
@@ -41,8 +42,8 @@ func TestAuthProviderLoginFlowSaveAndParse(t *testing.T) {
 	if pageResp.StatusCode != http.StatusOK || !strings.Contains(page, "Qwen/Alibaba Cloud") || strings.Contains(page, "__DEFAULT_REGION__") {
 		t.Fatalf("login page status=%d body=%s", pageResp.StatusCode, page)
 	}
-	if !strings.Contains(page, "No OAuth") || strings.Contains(page, "Connect account for quota") {
-		t.Fatalf("login page still advertises OAuth: %s", page)
+	if !strings.Contains(page, "Official Token Plan limits") || !strings.Contains(page, "Connect QwenCloud account") {
+		t.Fatalf("login page missing optional OAuth limits step: %s", page)
 	}
 	logoResp, err := ap.HandleManagement(context.Background(), pluginapi.ManagementRequest{
 		Method: http.MethodGet,
@@ -108,8 +109,8 @@ func TestAuthProviderLoginFlowSaveAndParse(t *testing.T) {
 	if auth.Metadata["auth_kind"] != "apikey" || auth.Metadata["plan_type"] != "token_plan" || auth.Metadata["region"] != "ap-southeast-1" {
 		t.Fatalf("metadata = %#v", auth.Metadata)
 	}
-	if _, exists := auth.Metadata["oauth_connected"]; exists {
-		t.Fatalf("oauth metadata must not exist: %#v", auth.Metadata)
+	if connected, _ := auth.Metadata["oauth_connected"].(bool); connected {
+		t.Fatalf("oauth_connected should be false without account link: %#v", auth.Metadata)
 	}
 	if !bytes.Contains(auth.StorageJSON, []byte(`"api_key":"sk-sp-test-key-123456"`)) {
 		t.Fatalf("storage missing api key: %s", auth.StorageJSON)
@@ -159,5 +160,111 @@ func TestAuthProviderLoginFlowSaveAndParse(t *testing.T) {
 	}
 	if refreshed.Auth.ID != auth.ID || !bytes.Equal(refreshed.Auth.StorageJSON, auth.StorageJSON) || refreshed.NextRefreshAfter.IsZero() {
 		t.Fatalf("refreshed = %#v", refreshed)
+	}
+}
+
+func TestAuthProviderOAuthAccountLinkAndSave(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/cli/device/code":
+			if r.Method != http.MethodPost || r.URL.Query().Get("client_id") == "" || r.URL.Query().Get("code_challenge") == "" {
+				http.Error(w, "bad request", http.StatusBadRequest)
+				return
+			}
+			_, _ = w.Write([]byte(`{"Success":true,"Data":{"Token":"dev-token","VerificationUrl":"https://example.test/verify","ExpiresIn":600,"Interval":2}}`))
+		case "/cli/device/token":
+			if r.URL.Query().Get("token") != "dev-token" {
+				http.Error(w, "bad token", http.StatusBadRequest)
+				return
+			}
+			_, _ = w.Write([]byte(`{"Success":true,"Data":{"Status":"complete","Credentials":{"AccessToken":"oauth-access","RefreshToken":"oauth-refresh","ExpireTime":"2027-01-01T00:00:00Z","User":{"Email":"user@example.test","AliyunId":"aliyun-1"}}}}`))
+		case "/api/account/info.json":
+			_, _ = w.Write([]byte(`{"data":{"aliyunId":"aliyun-1","email":"user@example.test"}}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+	client := newControlClient("ap-southeast-1")
+	client.AuthEndpoint = server.URL
+	client.APIEndpoint = server.URL
+	client.CsDataEndpoint = server.URL
+	client.HTTPClient = server.Client()
+
+	cfg := mustConfig(t, "region: ap-southeast-1\n")
+	ap := newAuthProvider(cfg)
+	defer ap.Close()
+	ap.controlForRegion = func(string) *controlClient { return client }
+	ap.resourceBasePath = func() string { return "/v0/resource/plugins/qwencloud-apikey" }
+
+	start, err := ap.StartLogin(context.Background(), pluginapi.AuthLoginStartRequest{Provider: providerID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	startBody, _ := json.Marshal(map[string]any{"state": start.State, "region": "ap-southeast-1"})
+	startResp, err := ap.HandleManagement(context.Background(), pluginapi.ManagementRequest{
+		Method: http.MethodPost,
+		Path:   "/v0/management/qwencloud-apikey/oauth/start",
+		Body:   startBody,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var startedOAuth map[string]any
+	_ = json.Unmarshal(startResp.Body, &startedOAuth)
+	if startResp.StatusCode != http.StatusOK || startedOAuth["verification_url"] != "https://example.test/verify" {
+		t.Fatalf("oauth start status=%d body=%s", startResp.StatusCode, startResp.Body)
+	}
+
+	pollResp, err := ap.HandleManagement(context.Background(), pluginapi.ManagementRequest{
+		Method: http.MethodPost,
+		Path:   "/v0/management/qwencloud-apikey/oauth/poll",
+		Body:   startBody,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var polledOAuth map[string]any
+	_ = json.Unmarshal(pollResp.Body, &polledOAuth)
+	if pollResp.StatusCode != http.StatusOK || polledOAuth["status"] != "complete" {
+		t.Fatalf("oauth poll status=%d body=%s", pollResp.StatusCode, pollResp.Body)
+	}
+
+	saveBody, _ := json.Marshal(map[string]any{
+		"state":     start.State,
+		"api_key":   "sk-sp-test-key-123456",
+		"label":     "OAuth Token Plan",
+		"region":    "ap-southeast-1",
+		"edition":   "PERSONAL",
+		"plan_type": "auto",
+	})
+	saveResp, err := ap.HandleManagement(context.Background(), pluginapi.ManagementRequest{
+		Method: http.MethodPost,
+		Path:   "/v0/management/qwencloud-apikey/save",
+		Body:   saveBody,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var saved map[string]any
+	_ = json.Unmarshal(saveResp.Body, &saved)
+	if saveResp.StatusCode != http.StatusOK || saved["oauth_connected"] != true {
+		t.Fatalf("save with oauth status=%d body=%s", saveResp.StatusCode, saveResp.Body)
+	}
+	polled, err := ap.PollLogin(context.Background(), pluginapi.AuthLoginPollRequest{State: start.State})
+	if err != nil || polled.Status != pluginapi.AuthLoginStatusSuccess {
+		t.Fatalf("login poll = %#v (%v)", polled, err)
+	}
+	auth := polled.Auth
+	if connected, _ := auth.Metadata["oauth_connected"].(bool); !connected {
+		t.Fatalf("oauth_connected metadata missing: %#v", auth.Metadata)
+	}
+	if auth.Metadata["email"] != "user@example.test" {
+		t.Fatalf("email metadata missing: %#v", auth.Metadata)
+	}
+	for _, needle := range []string{`"oauth_access_token":"oauth-access"`, `"oauth_refresh_token":"oauth-refresh"`, `"oauth_client_id":"`, `"email":"user@example.test"`} {
+		if !bytes.Contains(auth.StorageJSON, []byte(needle)) {
+			t.Fatalf("storage missing %s: %s", needle, auth.StorageJSON)
+		}
 	}
 }
