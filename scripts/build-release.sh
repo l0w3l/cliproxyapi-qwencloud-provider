@@ -80,5 +80,9 @@ for target in "${targets[@]}"; do
   build_target "$goos" "$goarch"
 done
 
-(cd "$dist_abs" && sha256sum "${plugin_id}_"*.zip > checksums.txt)
+if command -v sha256sum >/dev/null 2>&1; then
+  (cd "$dist_abs" && sha256sum "${plugin_id}_"*.zip > checksums.txt)
+else
+  (cd "$dist_abs" && shasum -a 256 "${plugin_id}_"*.zip > checksums.txt)
+fi
 ls -l "$dist_abs"

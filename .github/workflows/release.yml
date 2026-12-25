@@ -9,7 +9,7 @@ permissions:
   contents: write
 
 jobs:
-  release:
+  build-linux-windows:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -28,11 +28,50 @@ jobs:
             -o /tmp/llvm-mingw.tar.xz
           sudo tar -xJf /tmp/llvm-mingw.tar.xz -C /opt
           echo "/opt/llvm-mingw-20261215-ucrt-ubuntu-22.04-x86_64/bin" >> "$GITHUB_PATH"
-      - name: Build release artifacts
+      - name: Build Linux and Windows artifacts
         run: ./scripts/build-release.sh "${GITHUB_REF_NAME#v}" linux/amd64 linux/arm64 windows/amd64 windows/arm64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-linux-windows
+          path: dist/qwen-alibaba_*.zip
+          if-no-files-found: error
+
+  build-darwin:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Build Darwin artifacts
+        run: ./scripts/build-release.sh "${GITHUB_REF_NAME#v}" darwin/amd64 darwin/arm64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-darwin
+          path: dist/qwen-alibaba_*.zip
+          if-no-files-found: error
+
+  release:
+    needs:
+      - build-linux-windows
+      - build-darwin
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: dist-*
+          path: dist
+          merge-multiple: true
+      - name: Build checksums
+        run: |
+          ls -l dist
+          (cd dist && sha256sum qwen-alibaba_*.zip > checksums.txt)
+          cat dist/checksums.txt
       - name: Create GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
           gh release create "$GITHUB_REF_NAME" \
             dist/qwen-alibaba_*.zip \
