@@ -114,11 +114,12 @@ optional `base_url`, `region`, `edition`, `plan_type`, `excluded_models`, `quota
 - Models are exposed as `qwencloud/<model>`; the prefix is removed before the upstream request.
 - Reasoning levels follow the QwenCloud catalog, including `max`; `reasoning_content` is preserved in JSON and SSE.
 - Official Token Plan limits are available through optional QwenCloud or Alibaba Cloud OAuth; local usage is the fallback.
-- OAuth tokens are stored in the auth file. Reconnect when expired. PAYG billing is not queried.
+- When QwenCloud OAuth expires, API-key inference keeps working and the credential card shows **Sign-in required** with a reconnect button; Alibaba Cloud OAuth refreshes automatically with its refresh token.
+- PAYG billing is not queried.
 
 ## Release
 
-Version `1.0.1` (tag `v1.0.1`) ships full-platform zips: Darwin `amd64`/`arm64`
+Version `1.0.2` (tag `v1.0.2`) ships full-platform zips: Darwin `amd64`/`arm64`
 (`qwen-alibaba.dylib`), Linux `amd64`/`arm64` (`qwen-alibaba.so`), and Windows
 `amd64`/`arm64` (`qwen-alibaba.dll`), plus `checksums.txt`.
 Tags `v*` trigger `.github/workflows/release.yml`.

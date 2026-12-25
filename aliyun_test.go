@@ -25,11 +25,22 @@ func newMockAliyunClient(t *testing.T) (*aliyunClient, *httptest.Server) {
 				return
 			}
 			_ = r.ParseForm()
-			if r.Form.Get("grant_type") != "authorization_code" || r.Form.Get("client_id") == "" || r.Form.Get("code") != "test-code" || r.Form.Get("redirect_uri") != aliyunOAuthRedirectURI || r.Form.Get("code_verifier") == "" {
-				http.Error(w, "bad token form", http.StatusBadRequest)
-				return
+			switch r.Form.Get("grant_type") {
+			case "authorization_code":
+				if r.Form.Get("client_id") == "" || r.Form.Get("code") != "test-code" || r.Form.Get("redirect_uri") != aliyunOAuthRedirectURI || r.Form.Get("code_verifier") == "" {
+					http.Error(w, "bad token form", http.StatusBadRequest)
+					return
+				}
+				_, _ = w.Write([]byte(`{"access_token":"aliyun-access","refresh_token":"aliyun-refresh","expires_in":3600,"token_type":"Bearer","scope":"openid /internal/bailian/cli"}`))
+			case "refresh_token":
+				if r.Form.Get("client_id") == "" || r.Form.Get("refresh_token") != "aliyun-refresh" {
+					http.Error(w, "bad refresh form", http.StatusBadRequest)
+					return
+				}
+				_, _ = w.Write([]byte(`{"access_token":"aliyun-access-2","refresh_token":"aliyun-refresh-2","expires_in":7200,"token_type":"Bearer","scope":"openid /internal/bailian/cli"}`))
+			default:
+				http.Error(w, "bad grant type", http.StatusBadRequest)
 			}
-			_, _ = w.Write([]byte(`{"access_token":"aliyun-access","refresh_token":"aliyun-refresh","expires_in":3600,"token_type":"Bearer","scope":"openid /internal/bailian/cli"}`))
 		case r.URL.Path == "/v1/exchange":
 			if r.Header.Get("Authorization") != "Bearer aliyun-access" {
 				http.Error(w, "unauthorized", http.StatusUnauthorized)
@@ -107,6 +118,13 @@ func TestAliyunClientOAuthAndTokenPlanUsage(t *testing.T) {
 	}
 	if tokens.AccessToken != "aliyun-access" || tokens.RefreshToken != "aliyun-refresh" || !tokens.ExpiresAt.Equal(time.Date(2026, 12, 23, 13, 0, 0, 0, time.UTC)) {
 		t.Fatalf("tokens = %#v", tokens)
+	}
+	refreshed, err := client.RefreshTokens(context.Background(), tokens.RefreshToken)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if refreshed.AccessToken != "aliyun-access-2" || refreshed.RefreshToken != "aliyun-refresh-2" || !refreshed.ExpiresAt.Equal(time.Date(2026, 12, 23, 14, 0, 0, 0, time.UTC)) {
+		t.Fatalf("refreshed tokens = %#v", refreshed)
 	}
 	windows, err := client.FetchTokenPlanUsage(context.Background(), tokens.AccessToken)
 	if err != nil {

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -11,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/router-for-me/CLIProxyAPI/v8/sdk/pluginabi"
 	"github.com/router-for-me/CLIProxyAPI/v8/sdk/pluginapi"
 )
 
@@ -266,5 +268,89 @@ func TestAuthProviderOAuthAccountLinkAndSave(t *testing.T) {
 		if !bytes.Contains(auth.StorageJSON, []byte(needle)) {
 			t.Fatalf("storage missing %s: %s", needle, auth.StorageJSON)
 		}
+	}
+	if auth.Metadata["access_token"] != "oauth-access" || auth.Metadata["refresh_token"] != "oauth-refresh" {
+		t.Fatalf("standard oauth metadata missing: %#v", auth.Metadata)
+	}
+	if auth.Metadata["auth_kind"] != "apikey" {
+		t.Fatalf("auth_kind changed: %#v", auth.Metadata)
+	}
+	if got, ok := auth.Metadata["refresh_interval_seconds"].(int64); !ok || got <= 0 {
+		t.Fatalf("refresh_interval_seconds = %#v", auth.Metadata["refresh_interval_seconds"])
+	}
+	wantExpiry := time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC)
+	if !auth.NextRefreshAfter.Equal(wantExpiry) {
+		t.Fatalf("NextRefreshAfter = %v, want %v", auth.NextRefreshAfter, wantExpiry)
+	}
+}
+
+func TestAuthProviderRefreshExpiredQwenCloudReturnsSignInRequired(t *testing.T) {
+	cfg := mustConfig(t, "region: ap-southeast-1\n")
+	ap := newAuthProvider(cfg)
+	storage := testAuthStorage(t, "sk-sp-test-key-123456", map[string]any{
+		"oauth_provider":     "qwencloud",
+		"oauth_site":         "international",
+		"oauth_access_token": "expired-access",
+		"oauth_expires_at":   "2020-01-01T00:00:00Z",
+		"oauth_connected":    true,
+	})
+	_, err := ap.RefreshAuth(context.Background(), pluginapi.AuthRefreshRequest{
+		AuthID:      "qwen-c3b4031fc2.json",
+		StorageJSON: storage,
+		Metadata: map[string]any{
+			"type":         providerID,
+			"auth_kind":    "apikey",
+			"plan_type":    "token_plan",
+			"access_token": "expired-access",
+		},
+	})
+	var pluginErr *pluginabi.Error
+	if !errors.As(err, &pluginErr) || pluginErr.HTTPStatus != http.StatusUnauthorized || pluginErr.Code != "refresh_token_expired" {
+		t.Fatalf("RefreshAuth error = %#v, want terminal 401 refresh_token_expired", err)
+	}
+	if !strings.Contains(pluginErr.Message, "reconnect") {
+		t.Fatalf("RefreshAuth message = %q", pluginErr.Message)
+	}
+}
+
+func TestAuthProviderRefreshAlibabaCloudSession(t *testing.T) {
+	client, server := newMockAliyunClient(t)
+	defer server.Close()
+	client.now = func() time.Time { return time.Now().UTC() }
+	cfg := mustConfig(t, "region: ap-southeast-1\n")
+	ap := newAuthProvider(cfg)
+	ap.aliyunClientFor = func(string, string) *aliyunClient { return client }
+	storage := testAuthStorage(t, "sk-sp-test-key-123456", map[string]any{
+		"oauth_provider":      "alibaba",
+		"oauth_site":          "international",
+		"oauth_access_token":  "aliyun-access",
+		"oauth_refresh_token": "aliyun-refresh",
+		"oauth_expires_at":    "2020-01-01T00:00:00Z",
+		"oauth_connected":     true,
+	})
+	refreshed, err := ap.RefreshAuth(context.Background(), pluginapi.AuthRefreshRequest{
+		AuthID:      "qwen-c3b4031fc2.json",
+		StorageJSON: storage,
+		Metadata: map[string]any{
+			"type":          providerID,
+			"auth_kind":     "apikey",
+			"plan_type":     "token_plan",
+			"access_token":  "aliyun-access",
+			"refresh_token": "aliyun-refresh",
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if refreshed.Auth.Metadata["access_token"] != "aliyun-access-2" || refreshed.Auth.Metadata["refresh_token"] != "aliyun-refresh-2" {
+		t.Fatalf("refreshed metadata = %#v", refreshed.Auth.Metadata)
+	}
+	for _, needle := range []string{`"oauth_access_token":"aliyun-access-2"`, `"oauth_refresh_token":"aliyun-refresh-2"`, `"oauth_expires_at":"`} {
+		if !bytes.Contains(refreshed.Auth.StorageJSON, []byte(needle)) {
+			t.Fatalf("refreshed storage missing %s: %s", needle, refreshed.Auth.StorageJSON)
+		}
+	}
+	if !refreshed.NextRefreshAfter.After(time.Now()) {
+		t.Fatalf("NextRefreshAfter = %v, want future", refreshed.NextRefreshAfter)
 	}
 }

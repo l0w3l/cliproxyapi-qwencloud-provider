@@ -267,6 +267,24 @@ func (c *aliyunClient) ExchangeCode(ctx context.Context, code, verifier string) 
 	return c.parseAliyunTokenResponse(data, "")
 }
 
+func (c *aliyunClient) RefreshTokens(ctx context.Context, refreshToken string) (*aliyunTokens, error) {
+	refreshToken = strings.TrimSpace(refreshToken)
+	if refreshToken == "" {
+		return nil, errors.New("alibaba cloud oauth refresh token is missing")
+	}
+	form := url.Values{}
+	form.Set("grant_type", "refresh_token")
+	form.Set("client_id", c.ClientID)
+	form.Set("refresh_token", refreshToken)
+	h := http.Header{}
+	h.Set("Content-Type", "application/x-www-form-urlencoded")
+	data, err := c.postOAuth(ctx, "/v1/token", h, form)
+	if err != nil {
+		return nil, err
+	}
+	return c.parseAliyunTokenResponse(data, refreshToken)
+}
+
 func (c *aliyunClient) parseAliyunTokenResponse(data map[string]any, previousRefresh string) (*aliyunTokens, error) {
 	accessToken, _ := data["access_token"].(string)
 	accessToken = strings.TrimSpace(accessToken)

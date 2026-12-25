@@ -114,11 +114,12 @@ Endpoint выбирается автоматически:
 - Модели доступны как `qwencloud/<model>`; префикс снимается перед запросом к upstream.
 - Уровни reasoning соответствуют каталогу QwenCloud, включая `max`; `reasoning_content` сохраняется в JSON и SSE.
 - Официальные лимиты Token Plan доступны через опциональный OAuth QwenCloud или Alibaba Cloud; иначе используется локальный учёт.
-- OAuth-токены хранятся в auth-файле. При истечении привяжите аккаунт заново. PAYG биллинг не запрашивается.
+- При истечении QwenCloud OAuth инференс по API-ключу продолжает работать, а в карточке credential появляется **Sign-in required** с кнопкой повторного входа; Alibaba Cloud OAuth обновляется автоматически по refresh token.
+- PAYG биллинг не запрашивается.
 
 ## Релиз
 
-Версия `1.0.1` (тег `v1.0.1`): архивы для всех платформ — Darwin `amd64`/`arm64`
+Версия `1.0.2` (тег `v1.0.2`): архивы для всех платформ — Darwin `amd64`/`arm64`
 (`qwen-alibaba.dylib`), Linux `amd64`/`arm64` (`qwen-alibaba.so`) и Windows
 `amd64`/`arm64` (`qwen-alibaba.dll`), плюс `checksums.txt`.
 Теги `v*` запускают `.github/workflows/release.yml`.

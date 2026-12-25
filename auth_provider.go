@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -16,6 +17,7 @@ import (
 	"time"
 
 	providerkit "github.com/TogetherWeOwn/cliproxy-provider-kit"
+	"github.com/router-for-me/CLIProxyAPI/v8/sdk/pluginabi"
 	"github.com/router-for-me/CLIProxyAPI/v8/sdk/pluginapi"
 )
 
@@ -94,6 +96,53 @@ func firstNonEmptyString(values ...string) string {
 	return ""
 }
 
+const oauthRefreshIntervalSeconds = int64(3600)
+
+func parseOAuthExpiry(raw string) (time.Time, bool) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return time.Time{}, false
+	}
+	for _, layout := range []string{time.RFC3339Nano, time.RFC3339} {
+		if ts, err := time.Parse(layout, raw); err == nil {
+			return ts, true
+		}
+	}
+	return time.Time{}, false
+}
+
+func applyOAuthAuthMetadata(meta map[string]any, ac *authConfig) {
+	if meta == nil || ac == nil {
+		return
+	}
+	token := strings.TrimSpace(ac.OAuthAccessToken)
+	if token == "" {
+		delete(meta, "access_token")
+		delete(meta, "refresh_token")
+		delete(meta, "refresh_interval_seconds")
+		return
+	}
+	meta["access_token"] = token
+	meta["refresh_interval_seconds"] = oauthRefreshIntervalSeconds
+	if refresh := strings.TrimSpace(ac.OAuthRefreshToken); refresh != "" {
+		meta["refresh_token"] = refresh
+	} else {
+		delete(meta, "refresh_token")
+	}
+}
+
+func authNextRefreshAfter(ac *authConfig, now time.Time) time.Time {
+	if ac != nil && strings.TrimSpace(ac.OAuthAccessToken) != "" {
+		if exp, ok := parseOAuthExpiry(ac.OAuthExpiresAt); ok {
+			if exp.After(now) {
+				return exp
+			}
+			return now.Add(5 * time.Second)
+		}
+	}
+	return now.Add(12 * time.Hour)
+}
+
 func authDataFromFields(cfg *config, fields map[string]any, id, fileName string, rawStorage []byte) (pluginapi.AuthData, error) {
 	if rawStorage == nil {
 		var err error
@@ -169,6 +218,7 @@ func authDataFromFields(cfg *config, fields map[string]any, id, fileName string,
 	if ac.AliyunID != "" {
 		meta["aliyun_id"] = ac.AliyunID
 	}
+	applyOAuthAuthMetadata(meta, ac)
 	for _, name := range []string{"weight", "priority"} {
 		if v, ok := attributes[name]; ok {
 			meta[name] = v
@@ -191,7 +241,7 @@ func authDataFromFields(cfg *config, fields map[string]any, id, fileName string,
 		StorageJSON:      storageJSON,
 		Metadata:         meta,
 		Attributes:       attributes,
-		NextRefreshAfter: time.Now().Add(12 * time.Hour),
+		NextRefreshAfter: authNextRefreshAfter(ac, time.Now()),
 	}, nil
 }
 
@@ -227,7 +277,7 @@ func (a *authProvider) ParseAuth(_ context.Context, req pluginapi.AuthParseReque
 	return pluginapi.AuthParseResponse{Handled: true, Auth: data}, nil
 }
 
-func (a *authProvider) RefreshAuth(_ context.Context, req pluginapi.AuthRefreshRequest) (pluginapi.AuthRefreshResponse, error) {
+func (a *authProvider) RefreshAuth(ctx context.Context, req pluginapi.AuthRefreshRequest) (pluginapi.AuthRefreshResponse, error) {
 	if len(bytes.TrimSpace(req.StorageJSON)) == 0 {
 		return pluginapi.AuthRefreshResponse{}, authError("auth storage is empty")
 	}
@@ -239,7 +289,53 @@ func (a *authProvider) RefreshAuth(_ context.Context, req pluginapi.AuthRefreshR
 	if err != nil {
 		return pluginapi.AuthRefreshResponse{}, err
 	}
-	meta := make(map[string]any, len(req.Metadata)+8)
+	now := time.Now().UTC()
+	if strings.TrimSpace(ac.OAuthAccessToken) != "" && oauthTokenExpired(ac.OAuthExpiresAt, now) {
+		if ac.OAuthProvider == "alibaba" && strings.TrimSpace(ac.OAuthRefreshToken) != "" {
+			client := newAliyunClient(ac.OAuthSite, ac.Region)
+			if a != nil && a.aliyunClientFor != nil {
+				client = a.aliyunClientFor(ac.OAuthSite, ac.Region)
+			}
+			tokens, refreshErr := client.RefreshTokens(ctx, ac.OAuthRefreshToken)
+			if refreshErr == nil {
+				fields["oauth_access_token"] = tokens.AccessToken
+				fields["oauth_refresh_token"] = tokens.RefreshToken
+				fields["oauth_expires_at"] = tokens.ExpiresAt.UTC().Format(time.RFC3339)
+				rawStorage, marshalErr := json.Marshal(fields)
+				if marshalErr != nil {
+					return pluginapi.AuthRefreshResponse{}, authError("cannot encode auth storage")
+				}
+				ac, err = parseAuthConfig(a.cfg, rawStorage, req.Metadata)
+				if err != nil {
+					return pluginapi.AuthRefreshResponse{}, err
+				}
+				req.StorageJSON = rawStorage
+			} else if isTerminalOAuthRefreshError(refreshErr) {
+				return pluginapi.AuthRefreshResponse{}, &pluginabi.Error{
+					Code:       "refresh_token_invalidated",
+					Message:    "Alibaba Cloud OAuth session expired; reconnect the account in AI Providers",
+					HTTPStatus: http.StatusUnauthorized,
+				}
+			} else {
+				return pluginapi.AuthRefreshResponse{}, &pluginabi.Error{
+					Code:       "refresh_failed",
+					Message:    "Alibaba Cloud OAuth refresh failed; retry shortly",
+					HTTPStatus: http.StatusBadGateway,
+				}
+			}
+		} else {
+			providerName := "QwenCloud"
+			if ac.OAuthProvider == "alibaba" {
+				providerName = "Alibaba Cloud"
+			}
+			return pluginapi.AuthRefreshResponse{}, &pluginabi.Error{
+				Code:       "refresh_token_expired",
+				Message:    providerName + " OAuth session expired; reconnect the account in AI Providers",
+				HTTPStatus: http.StatusUnauthorized,
+			}
+		}
+	}
+	meta := make(map[string]any, len(req.Metadata)+12)
 	for k, v := range req.Metadata {
 		meta[k] = v
 	}
@@ -258,6 +354,7 @@ func (a *authProvider) RefreshAuth(_ context.Context, req pluginapi.AuthRefreshR
 	if ac.AliyunID != "" {
 		meta["aliyun_id"] = ac.AliyunID
 	}
+	applyOAuthAuthMetadata(meta, ac)
 	attrs := make(map[string]string, len(req.Attributes)+2)
 	for k, v := range req.Attributes {
 		attrs[k] = v
@@ -278,7 +375,7 @@ func (a *authProvider) RefreshAuth(_ context.Context, req pluginapi.AuthRefreshR
 	disabled := fieldBool(fields, "disabled")
 	authID := firstNonEmptyString(req.AuthID, fieldString(fields, "id"))
 	fileName := filepath.Base(firstNonEmptyString(req.AuthID))
-	next := time.Now().Add(12 * time.Hour)
+	next := authNextRefreshAfter(ac, now)
 	return pluginapi.AuthRefreshResponse{
 		Auth: pluginapi.AuthData{
 			Provider:         providerID,
@@ -295,4 +392,12 @@ func (a *authProvider) RefreshAuth(_ context.Context, req pluginapi.AuthRefreshR
 		},
 		NextRefreshAfter: next,
 	}, nil
+}
+
+func isTerminalOAuthRefreshError(err error) bool {
+	if err == nil {
+		return false
+	}
+	lower := strings.ToLower(err.Error())
+	return strings.Contains(lower, "rejected") || strings.Contains(lower, "invalid") || strings.Contains(lower, "unauthorized") || strings.Contains(lower, "expired")
 }
