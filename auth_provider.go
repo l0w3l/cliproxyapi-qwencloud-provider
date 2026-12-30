@@ -133,6 +133,23 @@ func applyOAuthAuthMetadata(meta map[string]any, ac *authConfig) {
 	}
 }
 
+func applyOAuthLifecycleMetadata(meta map[string]any, ac *authConfig) {
+	if meta == nil || ac == nil {
+		return
+	}
+	// These keys must always be present in Metadata even when empty: the host
+	// merges existing auth-file metadata into re-login saves for keys missing
+	// from Metadata, and would otherwise restore stale OAuth tokens over the
+	// newly saved StorageJSON.
+	meta["oauth_access_token"] = strings.TrimSpace(ac.OAuthAccessToken)
+	meta["oauth_refresh_token"] = strings.TrimSpace(ac.OAuthRefreshToken)
+	meta["oauth_expires_at"] = strings.TrimSpace(ac.OAuthExpiresAt)
+	meta["oauth_client_id"] = strings.TrimSpace(ac.OAuthClientID)
+	meta["oauth_provider"] = ac.OAuthProvider
+	meta["oauth_site"] = ac.OAuthSite
+	meta["oauth_connected"] = strings.TrimSpace(ac.OAuthAccessToken) != ""
+}
+
 func authKindForMetadata(ac *authConfig) string {
 	if ac != nil && strings.TrimSpace(ac.OAuthAccessToken) != "" {
 		return "oauth"
@@ -201,17 +218,15 @@ func authDataFromFields(cfg *config, fields map[string]any, id, fileName string,
 	}
 
 	meta := map[string]any{
-		"type":            providerID,
-		"auth_kind":       authKindForMetadata(ac),
-		"plan_type":       string(ac.Plan),
-		"base_url":        ac.BaseURL,
-		"region":          ac.Region,
-		"edition":         ac.Edition,
-		"oauth_connected": ac.OAuthAccessToken != "",
-		"oauth_provider":  ac.OAuthProvider,
-		"oauth_site":      ac.OAuthSite,
-		"disabled":        disabled,
+		"type":      providerID,
+		"auth_kind": authKindForMetadata(ac),
+		"plan_type": string(ac.Plan),
+		"base_url":  ac.BaseURL,
+		"region":    ac.Region,
+		"edition":   ac.Edition,
+		"disabled":  disabled,
 	}
+	applyOAuthLifecycleMetadata(meta, ac)
 	if ac.Label != "" {
 		meta["label"] = ac.Label
 	}
@@ -358,9 +373,7 @@ func (a *authProvider) RefreshAuth(ctx context.Context, req pluginapi.AuthRefres
 	meta["base_url"] = ac.BaseURL
 	meta["region"] = ac.Region
 	meta["edition"] = ac.Edition
-	meta["oauth_connected"] = ac.OAuthAccessToken != ""
-	meta["oauth_provider"] = ac.OAuthProvider
-	meta["oauth_site"] = ac.OAuthSite
+	applyOAuthLifecycleMetadata(meta, ac)
 	if ac.Email != "" {
 		meta["email"] = ac.Email
 	}

@@ -657,6 +657,14 @@ func TestRecoveryLoginReusesStoredCredential(t *testing.T) {
 	if stored["oauth_refresh_token"] != "" {
 		t.Fatalf("recovery storage kept stale refresh token: %#v", stored)
 	}
+	for _, key := range []string{"oauth_access_token", "oauth_refresh_token", "oauth_expires_at", "oauth_client_id", "oauth_provider", "oauth_site", "oauth_connected"} {
+		if _, exists := poll.Auth.Metadata[key]; !exists {
+			t.Fatalf("recovery metadata missing %q: %#v", key, poll.Auth.Metadata)
+		}
+	}
+	if poll.Auth.Metadata["oauth_access_token"] != "new-access" || poll.Auth.Metadata["oauth_expires_at"] != future || poll.Auth.Metadata["oauth_refresh_token"] != "" {
+		t.Fatalf("recovery OAuth metadata = %#v", poll.Auth.Metadata)
+	}
 }
 
 func TestRecoveryLoginWithoutOAuthKeepsKeyAndClearsExpiredSession(t *testing.T) {
@@ -707,5 +715,11 @@ func TestRecoveryLoginWithoutOAuthKeepsKeyAndClearsExpiredSession(t *testing.T) 
 	}
 	if _, exists := stored["oauth_access_token"]; exists {
 		t.Fatalf("recovery without OAuth kept expired access token: %#v", stored)
+	}
+	if value, exists := poll.Auth.Metadata["oauth_access_token"]; !exists || value != "" {
+		t.Fatalf("recovery without OAuth metadata access token = %#v", poll.Auth.Metadata)
+	}
+	if value, exists := poll.Auth.Metadata["oauth_expires_at"]; !exists || value != "" {
+		t.Fatalf("recovery without OAuth metadata expiry = %#v", poll.Auth.Metadata)
 	}
 }
