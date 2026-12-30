@@ -319,6 +319,27 @@
   .status.err { color: var(--err); border-color: var(--err); background: rgba(255, 92, 122, 0.08); }
   .status.ok { color: var(--ok); border-color: var(--ok); background: rgba(61, 220, 151, 0.08); }
   .status.warn { color: var(--warn); border-color: var(--warn); background: rgba(255, 176, 32, 0.08); }
+  .recovery-note {
+    display: none;
+    margin: 0 0 14px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    border: 1px solid rgba(124, 92, 255, 0.35);
+    background: rgba(124, 92, 255, 0.08);
+    color: var(--text);
+    font-size: 12.5px;
+    line-height: 1.5;
+  }
+  .recovery-note button {
+    margin-left: 6px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--purple-soft);
+    font: inherit;
+    text-decoration: underline;
+    cursor: pointer;
+  }
   .foot { margin: 14px 0 0; text-align: center; font-size: 11.5px; color: var(--faint); }
   .foot b { color: var(--purple-soft); font-weight: 600; }
   @media (max-width: 560px) {
@@ -346,7 +367,11 @@
     </div>
 
     <form id="loginForm">
-      <section class="section">
+      <div id="recoveryNotice" class="recovery-note">
+        <span id="recoveryText"></span>
+        <button type="button" id="useDifferentKey" data-i18n="useDifferentKey">Use a different API key</button>
+      </div>
+      <section class="section" id="credentialsSection">
         <div class="section-title" data-i18n="credentials">Credentials</div>
         <label for="apiKey" data-i18n="apiKeyLabel">API Key</label>
         <input id="apiKey" type="password" data-i18n-placeholder="apiKeyPlaceholder" placeholder="sk-sp-... (Token Plan) or sk-... (PAYG)" autocomplete="off" required />
@@ -461,8 +486,11 @@
     <p class="foot"><span data-i18n="foot1">Served by</span> <b>CLIProxyAPI</b> · <span data-i18n="foot2">credentials are stored in your auth-dir</span></p>
   </main>
 
+<script>window.__QWEN_SESSION__ = __SESSION_JSON__;</script>
 <script>
 (() => {
+  const pageSession = window.__QWEN_SESSION__ || {};
+  let useExisting = pageSession.recovery === true;
   const I18N = {
     en: {
       docTitle: "Connect Qwen/Alibaba Cloud — CLIProxyAPI",
@@ -474,6 +502,8 @@
       apiKeyPlaceholder: "sk-sp-... (Token Plan) or sk-... (PAYG)",
       waitingKey: "Waiting for API key",
       credentialsHint: "Create a key in QwenCloud or Alibaba Cloud Model Studio console. The official endpoint is selected automatically from the key prefix and region.",
+      recoveryNotice: "Existing credential: {label}. Its API key and routing settings are kept — connect OAuth again to restore official limits.",
+      useDifferentKey: "Use a different API key",
       routingTitle: "Routing & key options",
       regionLabel: "Region",
       planLabel: "Plan",
@@ -557,6 +587,8 @@
       apiKeyPlaceholder: "sk-sp-... (Token Plan) или sk-... (PAYG)",
       waitingKey: "Ожидание API-ключа",
       credentialsHint: "Создайте ключ в консоли QwenCloud или Alibaba Cloud Model Studio. Официальный endpoint выбирается автоматически по префиксу ключа и региону.",
+      recoveryNotice: "Существующий credential: {label}. API-ключ и настройки маршрутизации сохраняются — подключите OAuth заново, чтобы вернуть официальные лимиты.",
+      useDifferentKey: "Использовать другой API-ключ",
       routingTitle: "Маршрутизация и параметры ключа",
       regionLabel: "Регион",
       planLabel: "Тариф",
@@ -640,6 +672,8 @@
       apiKeyPlaceholder: "sk-sp-... (Token Plan) 或 sk-... (PAYG)",
       waitingKey: "等待输入 API Key",
       credentialsHint: "在 QwenCloud 或 Alibaba Cloud Model Studio 控制台创建 Key。官方端点会根据 Key 前缀和区域自动选择。",
+      recoveryNotice: "现有凭据：{label}。将保留 API Key 和路由设置 — 请重新连接 OAuth 以恢复官方限额。",
+      useDifferentKey: "使用其他 API Key",
       routingTitle: "路由与 Key 选项",
       regionLabel: "区域",
       planLabel: "套餐",
@@ -743,6 +777,9 @@
     document.querySelectorAll("[data-i18n]").forEach((el) => {
       el.textContent = t(el.getAttribute("data-i18n"));
     });
+    if (useExisting) {
+      recoveryText.textContent = t("recoveryNotice", { label: pageSession.label || "Qwen/Alibaba Cloud" });
+    }
     document.querySelectorAll("[data-i18n-placeholder]").forEach((el) => {
       el.setAttribute("placeholder", t(el.getAttribute("data-i18n-placeholder")));
     });
@@ -760,6 +797,10 @@
   const state = params.get("state") || "";
   const saveUrl = "/v0/management/qwen-alibaba/save?state=" + encodeURIComponent(state);
   const apiKeyEl = document.getElementById("apiKey");
+  const credentialsSection = document.getElementById("credentialsSection");
+  const recoveryNotice = document.getElementById("recoveryNotice");
+  const recoveryText = document.getElementById("recoveryText");
+  const useDifferentKey = document.getElementById("useDifferentKey");
   const regionEl = document.getElementById("region");
   const planEl = document.getElementById("planType");
   const editionEl = document.getElementById("edition");
@@ -1126,7 +1167,8 @@
           region: regionEl.value,
           edition: editionEl.value,
           base_url: baseUrlEl.value.trim(),
-          plan_type: planEl.value
+          plan_type: planEl.value,
+          use_existing: useExisting
         })
       });
       let data = {};
@@ -1150,6 +1192,25 @@
       setStatus("err", t("saveFailed"));
       saveBtn.disabled = false;
     }
+  });
+
+  if (useExisting) {
+    credentialsSection.style.display = "none";
+    apiKeyEl.required = false;
+    recoveryNotice.style.display = "block";
+    if (pageSession.region) regionEl.value = pageSession.region;
+    if (pageSession.edition) editionEl.value = pageSession.edition;
+    if (pageSession.plan_type) planEl.value = pageSession.plan_type;
+    if (pageSession.base_url) baseUrlEl.value = pageSession.base_url;
+    updateBadge();
+    updateRoutingSummary();
+  }
+  useDifferentKey.addEventListener("click", () => {
+    useExisting = false;
+    credentialsSection.style.display = "";
+    recoveryNotice.style.display = "none";
+    apiKeyEl.required = true;
+    apiKeyEl.focus();
   });
 
   ensureManagementKey();

@@ -8,6 +8,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -41,7 +43,7 @@ func TestAuthProviderLoginFlowSaveAndParse(t *testing.T) {
 		t.Fatal(err)
 	}
 	page := string(pageResp.Body)
-	if pageResp.StatusCode != http.StatusOK || !strings.Contains(page, "Qwen/Alibaba Cloud") || strings.Contains(page, "__DEFAULT_REGION__") {
+	if pageResp.StatusCode != http.StatusOK || !strings.Contains(page, "Qwen/Alibaba Cloud") || strings.Contains(page, "__DEFAULT_REGION__") || strings.Contains(page, "__SESSION_JSON__") {
 		t.Fatalf("login page status=%d body=%s", pageResp.StatusCode, page)
 	}
 	if !strings.Contains(page, "Official Token Plan limits") || !strings.Contains(page, "Connect QwenCloud account") {
@@ -395,5 +397,315 @@ func TestAuthProviderManualOAuthSessionUsesOAuthKind(t *testing.T) {
 	})
 	if parsed, err := ap.ParseAuth(context.Background(), pluginapi.AuthParseRequest{Provider: providerID, FileName: "qwen-oauth.json", RawJSON: oauthStorage}); err != nil || !parsed.Handled || parsed.Auth.Metadata["auth_kind"] != "oauth" {
 		t.Fatalf("oauth-kind parse = %#v (%v)", parsed, err)
+	}
+}
+
+func TestStartLoginUsesManagementOriginForRecovery(t *testing.T) {
+	cfg := mustConfig(t, "region: ap-southeast-1\n")
+	ap := newAuthProvider(cfg)
+	defer ap.Close()
+	resourceBase := "/v0/resource/plugins/qwen-alibaba"
+	ap.resourceBasePath = func() string { return resourceBase }
+
+	// The Management UI loads the plugin logo/resource with a same-origin Referer.
+	logo, err := ap.HandleManagement(context.Background(), pluginapi.ManagementRequest{
+		Method:  http.MethodGet,
+		Path:    resourceBase + "/logo.svg",
+		Headers: http.Header{"Referer": []string{"https://cli.example.test/auth-files"}},
+	})
+	if err != nil || logo.StatusCode != http.StatusOK {
+		t.Fatalf("logo resource = %#v (%v)", logo, err)
+	}
+	// Conflicting Origin/Referer must not replace the learned origin.
+	_, _ = ap.HandleManagement(context.Background(), pluginapi.ManagementRequest{
+		Method:  http.MethodGet,
+		Path:    resourceBase + "/logo.svg",
+		Headers: http.Header{"Origin": []string{"https://evil.example"}, "Referer": []string{"https://other.example/"}},
+	})
+
+	start, err := ap.StartLogin(context.Background(), pluginapi.AuthLoginStartRequest{
+		Provider: providerID,
+		BaseURL:  "http://127.0.0.1:8317/v8/management/oauth/callback",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantPrefix := "https://cli.example.test" + resourceBase + "/login?state="
+	if !strings.HasPrefix(start.URL, wantPrefix) {
+		t.Fatalf("recovery login URL = %q, want prefix %q", start.URL, wantPrefix)
+	}
+	u, err := url.Parse(start.URL)
+	if err != nil || u.Query().Get("state") != start.State {
+		t.Fatalf("recovery login URL state mismatch: %q (%v)", start.URL, err)
+	}
+}
+
+func TestStartLoginURLAbsoluteFallbacksAndOverride(t *testing.T) {
+	resourceBase := "/v0/resource/plugins/qwen-alibaba"
+
+	cfg := mustConfig(t, "region: ap-southeast-1\n")
+	ap := newAuthProvider(cfg)
+	defer ap.Close()
+	ap.resourceBasePath = func() string { return resourceBase }
+
+	// Ordinary OAuth page starts (is_webui metadata) may keep a relative URL when no origin is known.
+	normal, err := ap.StartLogin(context.Background(), pluginapi.AuthLoginStartRequest{
+		Provider: providerID,
+		BaseURL:  "http://127.0.0.1:8317/v8/management/oauth/callback",
+		Metadata: map[string]any{"is_webui": "true"},
+	})
+	if err != nil || !strings.HasPrefix(normal.URL, resourceBase+"/login?state=") {
+		t.Fatalf("normal login URL = %#v (%v)", normal, err)
+	}
+	// Targeted recovery POSTs have no is_webui metadata and need an absolute URL.
+	recovery, err := ap.StartLogin(context.Background(), pluginapi.AuthLoginStartRequest{
+		Provider: providerID,
+		BaseURL:  "http://127.0.0.1:8317/v8/management/oauth/callback",
+	})
+	if err != nil || !strings.HasPrefix(recovery.URL, "http://127.0.0.1:8317"+resourceBase+"/login?state=") {
+		t.Fatalf("fallback recovery login URL = %#v (%v)", recovery, err)
+	}
+
+	overrideCfg := mustConfig(t, "region: ap-southeast-1\npublic_base_url: https://public.example.test/prefix/\n")
+	override := newAuthProvider(overrideCfg)
+	defer override.Close()
+	override.resourceBasePath = func() string { return resourceBase }
+	start, err := override.StartLogin(context.Background(), pluginapi.AuthLoginStartRequest{Provider: providerID})
+	if err != nil || !strings.HasPrefix(start.URL, "https://public.example.test/prefix"+resourceBase+"/login?state=") {
+		t.Fatalf("public_base_url login URL = %#v (%v)", start, err)
+	}
+}
+
+func TestParseConfigRejectsInvalidPublicBaseURL(t *testing.T) {
+	for _, raw := range []string{
+		"public_base_url: ftp://example.test\n",
+		"public_base_url: https://user:pass@example.test\n",
+		"public_base_url: https://example.test/?x=1\n",
+		"public_base_url: https://example.test/#frag\n",
+		"public_base_url: not-a-url\n",
+	} {
+		if _, err := parseConfig([]byte(raw)); err == nil {
+			t.Fatalf("parseConfig(%q) succeeded, want error", raw)
+		}
+	}
+}
+
+func TestAuthDataMapsAliyunIDToEmailIdentity(t *testing.T) {
+	cfg := mustConfig(t, "region: ap-southeast-1\n")
+	ap := newAuthProvider(cfg)
+	defer ap.Close()
+	raw := testAuthStorage(t, "sk-sp-test-key-123456", map[string]any{
+		"plan_type":        "token_plan",
+		"aliyun_id":        "bulavs*******@gmail.com",
+		"oauth_provider":   "qwencloud",
+		"oauth_expires_at": "2026-12-27T17:52:52Z",
+	})
+	data, err := authDataFromFields(cfg, map[string]any{
+		"type":             providerID,
+		"api_key":          "sk-sp-test-key-123456",
+		"plan_type":        "token_plan",
+		"aliyun_id":        "bulavs*******@gmail.com",
+		"oauth_provider":   "qwencloud",
+		"oauth_expires_at": "2026-12-27T17:52:52Z",
+	}, "qwen-ab6e9421e4.json", "qwen-ab6e9421e4.json", raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if data.Metadata["email"] != "bulavs*******@gmail.com" || data.Metadata["aliyun_id"] != "bulavs*******@gmail.com" {
+		t.Fatalf("identity metadata = %#v", data.Metadata)
+	}
+}
+
+func TestPublicOriginPersistsFromManagementRequest(t *testing.T) {
+	dir := t.TempDir()
+	resourceBase := "/v0/resource/plugins/qwen-alibaba"
+	cfg := mustConfig(t, "region: ap-southeast-1\n")
+	ap := newAuthProvider(cfg)
+	defer ap.Close()
+	ap.resourceBasePath = func() string { return resourceBase }
+
+	if _, err := ap.StartLogin(context.Background(), pluginapi.AuthLoginStartRequest{
+		Provider: providerID,
+		Host:     pluginapi.HostConfigSummary{AuthDir: dir},
+		BaseURL:  "http://127.0.0.1:8317/v8/management/oauth/callback",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	// An authenticated management route records the browser origin and persists it.
+	_, _ = ap.HandleManagement(context.Background(), pluginapi.ManagementRequest{
+		Method:  http.MethodPost,
+		Path:    "/v0/management/qwen-alibaba/save",
+		Headers: http.Header{"Origin": []string{"https://trusted.example.test"}},
+		Body:    []byte(`{}`),
+	})
+	raw, err := os.ReadFile(filepath.Join(dir, publicOriginFileName))
+	if err != nil || strings.TrimSpace(string(raw)) != "https://trusted.example.test" {
+		t.Fatalf("persisted origin = %q (%v)", raw, err)
+	}
+
+	// A fresh plugin instance loads the persisted origin before any resource request.
+	next := newAuthProvider(cfg)
+	defer next.Close()
+	next.resourceBasePath = func() string { return resourceBase }
+	start, err := next.StartLogin(context.Background(), pluginapi.AuthLoginStartRequest{
+		Provider: providerID,
+		Host:     pluginapi.HostConfigSummary{AuthDir: dir},
+		BaseURL:  "http://127.0.0.1:8317/v8/management/oauth/callback",
+		Metadata: map[string]any{"is_webui": "true"},
+	})
+	if err != nil || !strings.HasPrefix(start.URL, "https://trusted.example.test"+resourceBase+"/login?state=") {
+		t.Fatalf("persisted-origin login URL = %#v (%v)", start, err)
+	}
+}
+
+func TestRecoveryLoginReusesStoredCredential(t *testing.T) {
+	dir := t.TempDir()
+	cfg := mustConfig(t, "region: ap-southeast-1\n")
+	expired := time.Now().UTC().Add(-time.Hour).Format(time.RFC3339)
+	future := time.Now().UTC().Add(2 * time.Hour).Format(time.RFC3339)
+	fields := map[string]any{
+		"type":               providerID,
+		"auth_kind":          "oauth",
+		"api_key":            "sk-sp-existing-key-123456",
+		"region":             "cn-beijing",
+		"edition":            "TEAM",
+		"plan_type":          "token_plan",
+		"label":              "Existing plan",
+		"base_url":           "https://custom.example.test/v1",
+		"oauth_provider":     "qwencloud",
+		"oauth_site":         "international",
+		"oauth_access_token": "old-access",
+		"oauth_expires_at":   expired,
+		"email":              "user@example.test",
+		"aliyun_id":          "user@example.test",
+	}
+	raw := storageJSON(t, fields)
+	if err := os.WriteFile(filepath.Join(dir, "qwen-existing.json"), raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	resourceBase := "/v0/resource/plugins/qwen-alibaba"
+	ap := newAuthProvider(cfg)
+	defer ap.Close()
+	ap.resourceBasePath = func() string { return resourceBase }
+
+	start, err := ap.StartLogin(context.Background(), pluginapi.AuthLoginStartRequest{
+		Provider: providerID,
+		Host:     pluginapi.HostConfigSummary{AuthDir: dir},
+		BaseURL:  "http://127.0.0.1:8317/v8/management/oauth/callback",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	pageResp, err := ap.HandleManagement(context.Background(), pluginapi.ManagementRequest{
+		Method: http.MethodGet,
+		Path:   resourceBase + "/login",
+		Query:  url.Values{"state": {start.State}},
+	})
+	if err != nil || pageResp.StatusCode != http.StatusOK {
+		t.Fatalf("login page status=%d (%v)", pageResp.StatusCode, err)
+	}
+	page := string(pageResp.Body)
+	if !strings.Contains(page, `"recovery":true`) || !strings.Contains(page, `"label":"Existing plan"`) || !strings.Contains(page, `"region":"cn-beijing"`) {
+		t.Fatalf("login page missing recovery session data: %s", page)
+	}
+	if strings.Contains(page, "__SESSION_JSON__") {
+		t.Fatal("login page left __SESSION_JSON__ placeholder")
+	}
+
+	// Complete OAuth in this login session and save without sending any API key.
+	sess := ap.getSession(start.State)
+	if sess == nil || sess.recoveryBase == nil {
+		t.Fatalf("session did not select recovery base: %#v", sess)
+	}
+	sess.mu.Lock()
+	sess.oauthToken = "new-access"
+	sess.oauthRefresh = ""
+	sess.oauthExpires = future
+	sess.oauthProvider = "qwencloud"
+	sess.oauthSite = "international"
+	sess.oauthRegion = "cn-beijing"
+	sess.oauthComplete = true
+	sess.oauthUser = controlUser{Email: "user@example.test", AliyunID: "user@example.test"}
+	sess.mu.Unlock()
+	saveBody, _ := json.Marshal(map[string]any{"state": start.State, "use_existing": true})
+	saveResp, err := ap.HandleManagement(context.Background(), pluginapi.ManagementRequest{
+		Method: http.MethodPost,
+		Path:   "/v0/management/qwen-alibaba/save",
+		Body:   saveBody,
+	})
+	if err != nil || saveResp.StatusCode != http.StatusOK {
+		t.Fatalf("recovery save status=%d body=%s (%v)", saveResp.StatusCode, saveResp.Body, err)
+	}
+	poll, err := ap.PollLogin(context.Background(), pluginapi.AuthLoginPollRequest{State: start.State})
+	if err != nil || poll.Status != pluginapi.AuthLoginStatusSuccess {
+		t.Fatalf("recovery poll = %#v (%v)", poll, err)
+	}
+	if poll.Auth.ID != "qwen-existing.json" || poll.Auth.FileName != "qwen-existing.json" {
+		t.Fatalf("recovery auth identity = %q/%q", poll.Auth.ID, poll.Auth.FileName)
+	}
+	var stored map[string]any
+	if err := json.Unmarshal(poll.Auth.StorageJSON, &stored); err != nil {
+		t.Fatal(err)
+	}
+	if stored["api_key"] != "sk-sp-existing-key-123456" || stored["region"] != "cn-beijing" || stored["edition"] != "TEAM" ||
+		stored["plan_type"] != "token_plan" || stored["label"] != "Existing plan" || stored["base_url"] != "https://custom.example.test/v1" {
+		t.Fatalf("recovery storage did not preserve fields: %#v", stored)
+	}
+	if stored["oauth_access_token"] != "new-access" || stored["oauth_expires_at"] != future || stored["auth_kind"] != "oauth" {
+		t.Fatalf("recovery storage did not update OAuth: %#v", stored)
+	}
+	if stored["oauth_refresh_token"] != "" {
+		t.Fatalf("recovery storage kept stale refresh token: %#v", stored)
+	}
+}
+
+func TestRecoveryLoginWithoutOAuthKeepsKeyAndClearsExpiredSession(t *testing.T) {
+	dir := t.TempDir()
+	cfg := mustConfig(t, "region: ap-southeast-1\n")
+	expired := time.Now().UTC().Add(-time.Hour).Format(time.RFC3339)
+	raw := storageJSON(t, map[string]any{
+		"type":               providerID,
+		"auth_kind":          "oauth",
+		"api_key":            "sk-sp-existing-key-123456",
+		"region":             "ap-southeast-1",
+		"plan_type":          "token_plan",
+		"oauth_provider":     "qwencloud",
+		"oauth_access_token": "old-access",
+		"oauth_expires_at":   expired,
+	})
+	if err := os.WriteFile(filepath.Join(dir, "qwen-existing.json"), raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	ap := newAuthProvider(cfg)
+	defer ap.Close()
+	start, err := ap.StartLogin(context.Background(), pluginapi.AuthLoginStartRequest{
+		Provider: providerID,
+		Host:     pluginapi.HostConfigSummary{AuthDir: dir},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	saveBody, _ := json.Marshal(map[string]any{"state": start.State})
+	saveResp, err := ap.HandleManagement(context.Background(), pluginapi.ManagementRequest{
+		Method: http.MethodPost,
+		Path:   "/v0/management/qwen-alibaba/save",
+		Body:   saveBody,
+	})
+	if err != nil || saveResp.StatusCode != http.StatusOK {
+		t.Fatalf("recovery save status=%d body=%s (%v)", saveResp.StatusCode, saveResp.Body, err)
+	}
+	poll, err := ap.PollLogin(context.Background(), pluginapi.AuthLoginPollRequest{State: start.State})
+	if err != nil || poll.Status != pluginapi.AuthLoginStatusSuccess {
+		t.Fatalf("recovery poll = %#v (%v)", poll, err)
+	}
+	var stored map[string]any
+	if err := json.Unmarshal(poll.Auth.StorageJSON, &stored); err != nil {
+		t.Fatal(err)
+	}
+	if stored["api_key"] != "sk-sp-existing-key-123456" || stored["auth_kind"] != "apikey" {
+		t.Fatalf("recovery without OAuth storage = %#v", stored)
+	}
+	if _, exists := stored["oauth_access_token"]; exists {
+		t.Fatalf("recovery without OAuth kept expired access token: %#v", stored)
 	}
 }

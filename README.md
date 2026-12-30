@@ -96,6 +96,7 @@ Fields under `plugins.configs.qwen-alibaba`:
 | `payg_base_url` | auto | PAYG URL override; supports `{region}`. |
 | `token_plan_base_url` | official endpoint | Token Plan base URL. |
 | `payg_models_url` | empty | PAYG `/models` URL override; supports `{region}`. |
+| `public_base_url` | auto | External Management UI base URL for login links; auto-detected from browser requests when unset. |
 | `refresh_ttl` | `10m` | Model cache TTL. |
 | `fetch_timeout` | `15s` | Catalog fetch timeout. |
 | `static_fallback` | `true` | Static catalog when live discovery fails. |
@@ -114,12 +115,12 @@ optional `base_url`, `region`, `edition`, `plan_type`, `excluded_models`, `quota
 - Models are exposed as `qwencloud/<model>`; the prefix is removed before the upstream request.
 - Reasoning levels follow the QwenCloud catalog, including `max`; `reasoning_content` is preserved in JSON and SSE.
 - Official Token Plan limits are available through optional QwenCloud or Alibaba Cloud OAuth; local usage is the fallback.
-- When QwenCloud OAuth expires, API-key inference keeps working and the credential card shows **Sign-in required** with a reconnect button; Alibaba Cloud OAuth refreshes automatically with its refresh token.
+- When QwenCloud OAuth expires, API-key inference keeps working and the credential card shows **Sign-in required** with a reconnect button; re-login keeps the stored API key and routing settings and only refreshes OAuth. Alibaba Cloud OAuth refreshes automatically with its refresh token.
 - PAYG billing is not queried.
 
 ## Release
 
-Version `1.0.3` (tag `v1.0.3`) ships full-platform zips: Darwin `amd64`/`arm64`
+Version `1.0.4` (tag `v1.0.4`) ships full-platform zips: Darwin `amd64`/`arm64`
 (`qwen-alibaba.dylib`), Linux `amd64`/`arm64` (`qwen-alibaba.so`), and Windows
 `amd64`/`arm64` (`qwen-alibaba.dll`), plus `checksums.txt`.
 Tags `v*` trigger `.github/workflows/release.yml`.

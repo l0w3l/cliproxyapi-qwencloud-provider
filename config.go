@@ -96,6 +96,7 @@ type rawConfig struct {
 	TokenPlanBaseURL    string                      `yaml:"token_plan_base_url"`
 	TokenPlanCatalogURL string                      `yaml:"token_plan_catalog_url"`
 	PaygModelsURL       string                      `yaml:"payg_models_url"`
+	PublicBaseURL       string                      `yaml:"public_base_url"`
 	RefreshTTL          rawDuration                 `yaml:"refresh_ttl"`
 	FetchTimeout        rawDuration                 `yaml:"fetch_timeout"`
 	StaticFallback      *bool                       `yaml:"static_fallback"`
@@ -145,6 +146,7 @@ type config struct {
 	TokenPlanBaseURL    string
 	TokenPlanCatalogURL string
 	PaygModelsURL       string
+	PublicBaseURL       string
 	RefreshTTL          time.Duration
 	FetchTimeout        time.Duration
 	StaticFallback      bool
@@ -204,6 +206,9 @@ func parseConfig(raw []byte) (*config, error) {
 	if strings.TrimSpace(rc.PaygModelsURL) != "" {
 		cfg.PaygModelsURL = strings.TrimSpace(rc.PaygModelsURL)
 	}
+	if strings.TrimSpace(rc.PublicBaseURL) != "" {
+		cfg.PublicBaseURL = strings.TrimRight(strings.TrimSpace(rc.PublicBaseURL), "/")
+	}
 	if rc.RefreshTTL.set {
 		if rc.RefreshTTL.value <= 0 {
 			return nil, configError("refresh_ttl must be positive")
@@ -235,6 +240,11 @@ func parseConfig(raw []byte) (*config, error) {
 	if cfg.PaygModelsURL != "" {
 		if err := validateEndpointURL(replaceRegion(cfg.PaygModelsURL), true, false); err != nil {
 			return nil, configError("invalid payg_models_url")
+		}
+	}
+	if cfg.PublicBaseURL != "" {
+		if err := validatePublicBaseURL(cfg.PublicBaseURL); err != nil {
+			return nil, configError("invalid public_base_url")
 		}
 	}
 
@@ -358,6 +368,18 @@ func normalizeGlobs(in []string, field string) ([]string, error) {
 		out = append(out, p)
 	}
 	return out, nil
+}
+
+func validatePublicBaseURL(raw string) error {
+	u, err := url.Parse(raw)
+	if err != nil || u == nil || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
+		return fmt.Errorf("invalid URL")
+	}
+	scheme := strings.ToLower(u.Scheme)
+	if scheme != "http" && scheme != "https" {
+		return fmt.Errorf("URL must use HTTP or HTTPS")
+	}
+	return nil
 }
 
 func validateEndpointURL(raw string, allowQuery, allowFragment bool) error {

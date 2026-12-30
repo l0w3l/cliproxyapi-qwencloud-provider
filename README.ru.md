@@ -96,6 +96,7 @@ Endpoint выбирается автоматически:
 | `payg_base_url` | auto | Переопределение PAYG URL; поддерживает `{region}`. |
 | `token_plan_base_url` | официальный endpoint | Базовый URL Token Plan. |
 | `payg_models_url` | пусто | URL `/models` для PAYG; поддерживает `{region}`. |
+| `public_base_url` | auto | Внешний base URL Management UI для ссылок входа; если пусто, определяется по запросам браузера. |
 | `refresh_ttl` | `10m` | TTL кеша моделей. |
 | `fetch_timeout` | `15s` | Таймаут запроса каталога. |
 | `static_fallback` | `true` | Статический каталог при сбое живого. |
@@ -114,12 +115,12 @@ Endpoint выбирается автоматически:
 - Модели доступны как `qwencloud/<model>`; префикс снимается перед запросом к upstream.
 - Уровни reasoning соответствуют каталогу QwenCloud, включая `max`; `reasoning_content` сохраняется в JSON и SSE.
 - Официальные лимиты Token Plan доступны через опциональный OAuth QwenCloud или Alibaba Cloud; иначе используется локальный учёт.
-- При истечении QwenCloud OAuth инференс по API-ключу продолжает работать, а в карточке credential появляется **Sign-in required** с кнопкой повторного входа; Alibaba Cloud OAuth обновляется автоматически по refresh token.
+- При истечении QwenCloud OAuth инференс по API-ключу продолжает работать, а в карточке credential появляется **Sign-in required** с кнопкой повторного входа; повторный вход сохраняет API-ключ и настройки маршрутизации и обновляет только OAuth. Alibaba Cloud OAuth обновляется автоматически по refresh token.
 - PAYG биллинг не запрашивается.
 
 ## Релиз
 
-Версия `1.0.3` (тег `v1.0.3`): архивы для всех платформ — Darwin `amd64`/`arm64`
+Версия `1.0.4` (тег `v1.0.4`): архивы для всех платформ — Darwin `amd64`/`arm64`
 (`qwen-alibaba.dylib`), Linux `amd64`/`arm64` (`qwen-alibaba.so`) и Windows
 `amd64`/`arm64` (`qwen-alibaba.dll`), плюс `checksums.txt`.
 Теги `v*` запускают `.github/workflows/release.yml`.

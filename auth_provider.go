@@ -26,6 +26,8 @@ type authProvider struct {
 
 	mu               sync.Mutex
 	logins           map[string]*loginSession
+	publicOrigin     string
+	authDir          string
 	resourceBasePath func() string
 	controlForRegion func(region string) *controlClient
 	aliyunClientFor  func(site, region string) *aliyunClient
@@ -219,8 +221,12 @@ func authDataFromFields(cfg *config, fields map[string]any, id, fileName string,
 	if proxyURL != "" {
 		meta["proxy_url"] = proxyURL
 	}
-	if ac.Email != "" {
-		meta["email"] = ac.Email
+	email := strings.TrimSpace(ac.Email)
+	if email == "" && strings.Contains(ac.AliyunID, "@") {
+		email = strings.TrimSpace(ac.AliyunID)
+	}
+	if email != "" {
+		meta["email"] = email
 	}
 	if ac.AliyunID != "" {
 		meta["aliyun_id"] = ac.AliyunID
