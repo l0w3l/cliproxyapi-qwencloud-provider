@@ -69,8 +69,8 @@ func parseAuthConfig(cfg *config, storage []byte, metadata map[string]any) (*aut
 	}
 	if v, ok, err := authString(fields, "auth_kind"); err != nil {
 		return nil, err
-	} else if ok && v != "" && !strings.EqualFold(v, "apikey") {
-		return nil, authError("auth_kind must be apikey")
+	} else if ok && v != "" && !strings.EqualFold(v, "apikey") && !strings.EqualFold(v, "oauth") {
+		return nil, authError("auth_kind must be apikey or oauth")
 	}
 
 	apiKey, ok, err := authString(fields, "api_key")

@@ -119,7 +119,7 @@ Endpoint выбирается автоматически:
 
 ## Релиз
 
-Версия `1.0.2` (тег `v1.0.2`): архивы для всех платформ — Darwin `amd64`/`arm64`
+Версия `1.0.3` (тег `v1.0.3`): архивы для всех платформ — Darwin `amd64`/`arm64`
 (`qwen-alibaba.dylib`), Linux `amd64`/`arm64` (`qwen-alibaba.so`) и Windows
 `amd64`/`arm64` (`qwen-alibaba.dll`), плюс `checksums.txt`.
 Теги `v*` запускают `.github/workflows/release.yml`.

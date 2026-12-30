@@ -141,7 +141,7 @@ func TestParseAuthPlanInferenceAndValidation(t *testing.T) {
 
 	bad := []map[string]any{
 		{"plan_type": "payg"},
-		{"auth_kind": "oauth"},
+		{"auth_kind": "setup_token"},
 		{"region": "bad region"},
 		{"base_url": "http://example.com/v1"},
 		{"base_url": "https://user:pass@example.com/v1"},

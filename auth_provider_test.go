@@ -272,8 +272,11 @@ func TestAuthProviderOAuthAccountLinkAndSave(t *testing.T) {
 	if auth.Metadata["access_token"] != "oauth-access" || auth.Metadata["refresh_token"] != "oauth-refresh" {
 		t.Fatalf("standard oauth metadata missing: %#v", auth.Metadata)
 	}
-	if auth.Metadata["auth_kind"] != "apikey" {
-		t.Fatalf("auth_kind changed: %#v", auth.Metadata)
+	if auth.Metadata["auth_kind"] != "oauth" {
+		t.Fatalf("auth_kind = %#v, want oauth for connected OAuth session", auth.Metadata["auth_kind"])
+	}
+	if !bytes.Contains(auth.StorageJSON, []byte(`"auth_kind":"oauth"`)) {
+		t.Fatalf("storage auth_kind = %s, want oauth", auth.StorageJSON)
 	}
 	if got, ok := auth.Metadata["refresh_interval_seconds"].(int64); !ok || got <= 0 {
 		t.Fatalf("refresh_interval_seconds = %#v", auth.Metadata["refresh_interval_seconds"])
@@ -345,6 +348,9 @@ func TestAuthProviderRefreshAlibabaCloudSession(t *testing.T) {
 	if refreshed.Auth.Metadata["access_token"] != "aliyun-access-2" || refreshed.Auth.Metadata["refresh_token"] != "aliyun-refresh-2" {
 		t.Fatalf("refreshed metadata = %#v", refreshed.Auth.Metadata)
 	}
+	if refreshed.Auth.Metadata["auth_kind"] != "oauth" {
+		t.Fatalf("refreshed auth_kind = %#v, want oauth", refreshed.Auth.Metadata["auth_kind"])
+	}
 	for _, needle := range []string{`"oauth_access_token":"aliyun-access-2"`, `"oauth_refresh_token":"aliyun-refresh-2"`, `"oauth_expires_at":"`} {
 		if !bytes.Contains(refreshed.Auth.StorageJSON, []byte(needle)) {
 			t.Fatalf("refreshed storage missing %s: %s", needle, refreshed.Auth.StorageJSON)
@@ -352,5 +358,42 @@ func TestAuthProviderRefreshAlibabaCloudSession(t *testing.T) {
 	}
 	if !refreshed.NextRefreshAfter.After(time.Now()) {
 		t.Fatalf("NextRefreshAfter = %v, want future", refreshed.NextRefreshAfter)
+	}
+}
+
+func TestAuthProviderManualOAuthSessionUsesOAuthKind(t *testing.T) {
+	cfg := mustConfig(t, "region: ap-southeast-1\n")
+	ap := newAuthProvider(cfg)
+	expiry := time.Now().UTC().Add(2 * time.Hour).Truncate(time.Second)
+	storage := testAuthStorage(t, "sk-sp-test-key-123456", map[string]any{
+		"oauth_provider":     "qwencloud",
+		"oauth_site":         "international",
+		"oauth_access_token": "manual-oauth-access",
+		"oauth_expires_at":   expiry.Format(time.RFC3339),
+		"oauth_connected":    true,
+	})
+	parsed, err := ap.ParseAuth(context.Background(), pluginapi.AuthParseRequest{
+		Provider: providerID,
+		FileName: "qwen-manual.json",
+		RawJSON:  storage,
+	})
+	if err != nil || !parsed.Handled {
+		t.Fatalf("parse auth = %#v (%v)", parsed, err)
+	}
+	if parsed.Auth.Metadata["auth_kind"] != "oauth" || parsed.Auth.Metadata["access_token"] != "manual-oauth-access" {
+		t.Fatalf("metadata = %#v", parsed.Auth.Metadata)
+	}
+	if !parsed.Auth.NextRefreshAfter.Equal(expiry) {
+		t.Fatalf("NextRefreshAfter = %v, want %v", parsed.Auth.NextRefreshAfter, expiry)
+	}
+	// Existing auth files whose stored auth_kind is already oauth must still parse.
+	oauthStorage := testAuthStorage(t, "sk-sp-test-key-123456", map[string]any{
+		"auth_kind":          "oauth",
+		"oauth_provider":     "qwencloud",
+		"oauth_access_token": "manual-oauth-access",
+		"oauth_expires_at":   expiry.Format(time.RFC3339),
+	})
+	if parsed, err := ap.ParseAuth(context.Background(), pluginapi.AuthParseRequest{Provider: providerID, FileName: "qwen-oauth.json", RawJSON: oauthStorage}); err != nil || !parsed.Handled || parsed.Auth.Metadata["auth_kind"] != "oauth" {
+		t.Fatalf("oauth-kind parse = %#v (%v)", parsed, err)
 	}
 }

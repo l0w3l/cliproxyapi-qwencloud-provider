@@ -131,6 +131,13 @@ func applyOAuthAuthMetadata(meta map[string]any, ac *authConfig) {
 	}
 }
 
+func authKindForMetadata(ac *authConfig) string {
+	if ac != nil && strings.TrimSpace(ac.OAuthAccessToken) != "" {
+		return "oauth"
+	}
+	return "apikey"
+}
+
 func authNextRefreshAfter(ac *authConfig, now time.Time) time.Time {
 	if ac != nil && strings.TrimSpace(ac.OAuthAccessToken) != "" {
 		if exp, ok := parseOAuthExpiry(ac.OAuthExpiresAt); ok {
@@ -160,7 +167,7 @@ func authDataFromFields(cfg *config, fields map[string]any, id, fileName string,
 		storage[k] = v
 	}
 	storage["type"] = providerID
-	storage["auth_kind"] = "apikey"
+	storage["auth_kind"] = authKindForMetadata(ac)
 	storageJSON, err := json.Marshal(storage)
 	if err != nil {
 		return pluginapi.AuthData{}, authError("cannot encode auth storage")
@@ -193,7 +200,7 @@ func authDataFromFields(cfg *config, fields map[string]any, id, fileName string,
 
 	meta := map[string]any{
 		"type":            providerID,
-		"auth_kind":       "apikey",
+		"auth_kind":       authKindForMetadata(ac),
 		"plan_type":       string(ac.Plan),
 		"base_url":        ac.BaseURL,
 		"region":          ac.Region,
@@ -340,7 +347,7 @@ func (a *authProvider) RefreshAuth(ctx context.Context, req pluginapi.AuthRefres
 		meta[k] = v
 	}
 	meta["type"] = providerID
-	meta["auth_kind"] = "apikey"
+	meta["auth_kind"] = authKindForMetadata(ac)
 	meta["plan_type"] = string(ac.Plan)
 	meta["base_url"] = ac.BaseURL
 	meta["region"] = ac.Region

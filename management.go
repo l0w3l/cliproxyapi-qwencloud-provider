@@ -367,6 +367,7 @@ func (a *authProvider) handleSaveLogin(req pluginapi.ManagementRequest) pluginap
 	}
 	sess.mu.Lock()
 	if sess.oauthToken != "" {
+		fields["auth_kind"] = "oauth"
 		fields["oauth_access_token"] = sess.oauthToken
 		fields["oauth_refresh_token"] = sess.oauthRefresh
 		fields["oauth_expires_at"] = sess.oauthExpires
