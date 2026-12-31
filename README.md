@@ -120,7 +120,7 @@ optional `base_url`, `region`, `edition`, `plan_type`, `excluded_models`, `quota
 
 ## Release
 
-Version `1.0.4` (tag `v1.0.4`) ships full-platform zips: Darwin `amd64`/`arm64`
+Version `1.0.5` (tag `v1.0.5`) ships full-platform zips: Darwin `amd64`/`arm64`
 (`qwen-alibaba.dylib`), Linux `amd64`/`arm64` (`qwen-alibaba.so`), and Windows
 `amd64`/`arm64` (`qwen-alibaba.dll`), plus `checksums.txt`.
 Tags `v*` trigger `.github/workflows/release.yml`.

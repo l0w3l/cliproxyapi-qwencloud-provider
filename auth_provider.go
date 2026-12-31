@@ -145,7 +145,8 @@ func applyOAuthLifecycleMetadata(meta map[string]any, ac *authConfig) {
 	meta["oauth_refresh_token"] = strings.TrimSpace(ac.OAuthRefreshToken)
 	meta["oauth_expires_at"] = strings.TrimSpace(ac.OAuthExpiresAt)
 	meta["oauth_client_id"] = strings.TrimSpace(ac.OAuthClientID)
-	meta["oauth_provider"] = ac.OAuthProvider
+	meta["oauth_provider"] = providerID
+	meta["oauth_source"] = ac.OAuthProvider
 	meta["oauth_site"] = ac.OAuthSite
 	meta["oauth_connected"] = strings.TrimSpace(ac.OAuthAccessToken) != ""
 }
@@ -187,6 +188,8 @@ func authDataFromFields(cfg *config, fields map[string]any, id, fileName string,
 	}
 	storage["type"] = providerID
 	storage["auth_kind"] = authKindForMetadata(ac)
+	storage["oauth_provider"] = providerID
+	storage["oauth_source"] = ac.OAuthProvider
 	storageJSON, err := json.Marshal(storage)
 	if err != nil {
 		return pluginapi.AuthData{}, authError("cannot encode auth storage")

@@ -499,12 +499,13 @@ func (a *authProvider) handleSaveLogin(req pluginapi.ManagementRequest) pluginap
 			edition = "PERSONAL"
 		}
 		for _, key := range []string{
-			"access_token", "refresh_interval_seconds", "oauth_connected", "auth_kind",
+			"access_token", "refresh_token", "refresh_interval_seconds", "oauth_connected", "auth_kind",
 			"oauth_access_token", "oauth_refresh_token", "oauth_expires_at",
-			"oauth_client_id", "oauth_provider", "oauth_site",
+			"oauth_client_id", "oauth_provider", "oauth_source", "oauth_site",
 		} {
 			delete(fields, key)
 		}
+		fields["oauth_provider"] = providerID
 		fields["type"] = providerID
 		fields["region"] = region
 		fields["edition"] = edition
@@ -578,8 +579,11 @@ func (a *authProvider) handleSaveLogin(req pluginapi.ManagementRequest) pluginap
 		if provider == "" {
 			provider = "qwencloud"
 		}
-		fields["oauth_provider"] = provider
+		fields["oauth_provider"] = providerID
+		fields["oauth_source"] = provider
 		fields["oauth_site"] = normalizeAliyunSite(sess.oauthSite, sess.oauthRegion)
+	} else {
+		fields["oauth_provider"] = providerID
 	}
 	if sess.oauthUser.Email != "" || sess.oauthUser.AliyunID != "" {
 		delete(fields, "email")

@@ -143,7 +143,7 @@ type quotaProvider struct {
 	acct             *accounting
 	cache            *providerkit.CachedQuota
 	controlForRegion func(region string) *controlClient
-	aliyunForAuth    func(region, site string) *aliyunClient
+	aliyunForAuth    func(site, region string) *aliyunClient
 }
 
 func newQuotaProvider(cfg *config, now func() time.Time) *quotaProvider {
@@ -207,7 +207,7 @@ func (p *quotaProvider) fetchLocal(ctx context.Context, req pluginapi.QuotaFetch
 	now := p.acct.now().UTC()
 	if auth.OAuthAccessToken != "" && !oauthTokenExpired(auth.OAuthExpiresAt, now) {
 		if auth.OAuthProvider == "alibaba" {
-			client := p.aliyunClientForAuth(auth.Region, auth.OAuthSite)
+			client := p.aliyunClientForAuth(auth.OAuthSite, auth.Region)
 			windows, fetchErr := client.FetchTokenPlanUsage(ctx, auth.OAuthAccessToken)
 			if fetchErr == nil && len(windows) > 0 {
 				return formatAliyunQuota(windows), nil
@@ -271,9 +271,9 @@ func (p *quotaProvider) controlClientForRegion(region string) *controlClient {
 	return newControlClient(region)
 }
 
-func (p *quotaProvider) aliyunClientForAuth(region, site string) *aliyunClient {
+func (p *quotaProvider) aliyunClientForAuth(site, region string) *aliyunClient {
 	if p.aliyunForAuth != nil {
-		return p.aliyunForAuth(region, site)
+		return p.aliyunForAuth(site, region)
 	}
 	return newAliyunClient(site, region)
 }

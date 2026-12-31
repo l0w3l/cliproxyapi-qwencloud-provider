@@ -246,12 +246,21 @@ func TestAuthProviderAlibabaOAuthFlowAndSave(t *testing.T) {
 	if err != nil || polled.Status != pluginapi.AuthLoginStatusSuccess {
 		t.Fatalf("poll = %#v (%v)", polled, err)
 	}
-	for _, needle := range []string{`"oauth_provider":"alibaba"`, `"oauth_site":"international"`, `"oauth_access_token":"aliyun-access"`, `"oauth_refresh_token":"aliyun-refresh"`} {
+	for _, needle := range []string{`"oauth_provider":"qwen"`, `"oauth_source":"alibaba"`, `"oauth_site":"international"`, `"oauth_access_token":"aliyun-access"`, `"oauth_refresh_token":"aliyun-refresh"`} {
 		if !strings.Contains(string(polled.Auth.StorageJSON), needle) {
 			t.Fatalf("storage missing %s: %s", needle, polled.Auth.StorageJSON)
 		}
 	}
-	if polled.Auth.Metadata["oauth_provider"] != "alibaba" || polled.Auth.Metadata["oauth_site"] != "international" {
+	if polled.Auth.Metadata["oauth_provider"] != "qwen" || polled.Auth.Metadata["oauth_source"] != "alibaba" || polled.Auth.Metadata["oauth_site"] != "international" {
 		t.Fatalf("metadata = %#v", polled.Auth.Metadata)
+	}
+}
+
+func TestQuotaProviderAlibabaClientArguments(t *testing.T) {
+	cfg := mustConfig(t, "region: ap-southeast-1\n")
+	qp := newQuotaProvider(cfg, nil)
+	client := qp.aliyunClientForAuth("international", "ap-southeast-1")
+	if client.Site != "international" || client.Region != "ap-southeast-1" || client.ConsoleAction != "IntlBroadScopeAspnGateway" {
+		t.Fatalf("aliyun client = %#v", client)
 	}
 }

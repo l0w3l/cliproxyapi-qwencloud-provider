@@ -119,8 +119,8 @@ func TestAuthProviderLoginFlowSaveAndParse(t *testing.T) {
 	if !bytes.Contains(auth.StorageJSON, []byte(`"api_key":"sk-sp-test-key-123456"`)) {
 		t.Fatalf("storage missing api key: %s", auth.StorageJSON)
 	}
-	if bytes.Contains(auth.StorageJSON, []byte("oauth_")) {
-		t.Fatalf("storage must not contain oauth fields: %s", auth.StorageJSON)
+	if bytes.Contains(auth.StorageJSON, []byte("oauth_access_token")) || bytes.Contains(auth.StorageJSON, []byte("oauth_refresh_token")) || bytes.Contains(auth.StorageJSON, []byte("oauth_site")) {
+		t.Fatalf("storage must not contain oauth token/site fields: %s", auth.StorageJSON)
 	}
 
 	// The generated storage must load through the plugin parser like a manual auth file.
@@ -657,13 +657,16 @@ func TestRecoveryLoginReusesStoredCredential(t *testing.T) {
 	if stored["oauth_refresh_token"] != "" {
 		t.Fatalf("recovery storage kept stale refresh token: %#v", stored)
 	}
-	for _, key := range []string{"oauth_access_token", "oauth_refresh_token", "oauth_expires_at", "oauth_client_id", "oauth_provider", "oauth_site", "oauth_connected"} {
+	for _, key := range []string{"oauth_access_token", "oauth_refresh_token", "oauth_expires_at", "oauth_client_id", "oauth_provider", "oauth_source", "oauth_site", "oauth_connected"} {
 		if _, exists := poll.Auth.Metadata[key]; !exists {
 			t.Fatalf("recovery metadata missing %q: %#v", key, poll.Auth.Metadata)
 		}
 	}
 	if poll.Auth.Metadata["oauth_access_token"] != "new-access" || poll.Auth.Metadata["oauth_expires_at"] != future || poll.Auth.Metadata["oauth_refresh_token"] != "" {
 		t.Fatalf("recovery OAuth metadata = %#v", poll.Auth.Metadata)
+	}
+	if poll.Auth.Metadata["oauth_provider"] != providerID || poll.Auth.Metadata["oauth_source"] != "qwencloud" {
+		t.Fatalf("recovery oauth provider/source metadata = %#v", poll.Auth.Metadata)
 	}
 }
 
@@ -721,5 +724,40 @@ func TestRecoveryLoginWithoutOAuthKeepsKeyAndClearsExpiredSession(t *testing.T) 
 	}
 	if value, exists := poll.Auth.Metadata["oauth_expires_at"]; !exists || value != "" {
 		t.Fatalf("recovery without OAuth metadata expiry = %#v", poll.Auth.Metadata)
+	}
+}
+
+func TestAlibabaOAuthClientIDMigratesLegacyOAuthProvider(t *testing.T) {
+	cfg := mustConfig(t, "region: ap-southeast-1\n")
+	ap := newAuthProvider(cfg)
+	defer ap.Close()
+	raw := testAuthStorage(t, "sk-sp-test-key-123456", map[string]any{
+		"auth_kind":           "oauth",
+		"oauth_provider":      "qwencloud",
+		"oauth_client_id":     aliyunClientIDInternational,
+		"oauth_refresh_token": "aliyun-refresh",
+		"oauth_access_token":  "aliyun-access",
+		"oauth_expires_at":    "2026-12-31T00:52:54Z",
+		"oauth_site":          "international",
+	})
+	ac, err := parseAuthConfig(cfg, raw, map[string]any{
+		"oauth_provider": "qwencloud",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ac.OAuthProvider != "alibaba" {
+		t.Fatalf("legacy Alibaba credential parsed as oauth provider %q", ac.OAuthProvider)
+	}
+	parsed, err := ap.ParseAuth(context.Background(), pluginapi.AuthParseRequest{
+		Provider: providerID,
+		FileName: "qwen-existing.json",
+		RawJSON:  raw,
+	})
+	if err != nil || !parsed.Handled {
+		t.Fatalf("parse = %#v (%v)", parsed, err)
+	}
+	if parsed.Auth.Metadata["oauth_provider"] != providerID || parsed.Auth.Metadata["oauth_source"] != "alibaba" {
+		t.Fatalf("migrated metadata = %#v", parsed.Auth.Metadata)
 	}
 }

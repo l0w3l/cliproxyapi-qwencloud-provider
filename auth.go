@@ -192,18 +192,32 @@ func parseAuthConfig(cfg *config, storage []byte, metadata map[string]any) (*aut
 	oauthExpires, _, _ := authString(fields, "oauth_expires_at")
 	oauthClientID, _, _ := authString(fields, "oauth_client_id")
 	oauthProvider, _, _ := authString(fields, "oauth_provider")
+	oauthSource, _, _ := authString(fields, "oauth_source")
 	oauthSite, _, _ := authString(fields, "oauth_site")
 	email, _, _ := authString(fields, "email")
 	aliyunID, _, _ := authString(fields, "aliyun_id")
 	oauthProvider = strings.ToLower(strings.TrimSpace(oauthProvider))
-	if oauthProvider == "" && oauthToken != "" {
-		oauthProvider = "qwencloud"
+	oauthSource = strings.ToLower(strings.TrimSpace(oauthSource))
+	// oauth_provider is the host-facing auth provider key ("qwen"); our quota
+	// OAuth source lives in oauth_source. Legacy files stored the source in
+	// oauth_provider (possibly overwritten to "qwencloud" by the host during
+	// recovery), so fall back to it and to the Alibaba client ID for migration.
+	if oauthSource == "" && (oauthProvider == "qwencloud" || oauthProvider == "alibaba") {
+		oauthSource = oauthProvider
 	}
-	if oauthProvider != "" && oauthProvider != "qwencloud" && oauthProvider != "alibaba" {
-		return nil, authError("oauth_provider must be qwencloud or alibaba")
+	if oauthSource == "" && oauthToken != "" {
+		oauthSource = "qwencloud"
+	}
+	if oauthClientID == aliyunClientIDInternational || oauthClientID == aliyunClientIDDomestic {
+		if oauthToken != "" || oauthRefresh != "" {
+			oauthSource = "alibaba"
+		}
+	}
+	if oauthSource != "" && oauthSource != "qwencloud" && oauthSource != "alibaba" {
+		return nil, authError("oauth source must be qwencloud or alibaba")
 	}
 	oauthSite = normalizeAliyunSite(oauthSite, region)
-	if oauthProvider == "qwencloud" && strings.TrimSpace(oauthSite) == "" {
+	if oauthSource == "qwencloud" && strings.TrimSpace(oauthSite) == "" {
 		oauthSite = "international"
 	}
 	ac := &authConfig{
@@ -221,7 +235,7 @@ func parseAuthConfig(cfg *config, storage []byte, metadata map[string]any) (*aut
 		OAuthRefreshToken: oauthRefresh,
 		OAuthExpiresAt:    oauthExpires,
 		OAuthClientID:     oauthClientID,
-		OAuthProvider:     oauthProvider,
+		OAuthProvider:     oauthSource,
 		OAuthSite:         oauthSite,
 		Email:             email,
 		AliyunID:          aliyunID,
