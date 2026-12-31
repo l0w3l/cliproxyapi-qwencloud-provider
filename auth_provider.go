@@ -100,8 +100,8 @@ func firstNonEmptyString(values ...string) string {
 
 const (
 	oauthRefreshIntervalSeconds  = int64(3600)
-	aliyunRefreshIntervalSeconds = int64(2400)
-	aliyunRefreshLead            = 20 * time.Minute
+	aliyunRefreshIntervalSeconds = int64(3300)
+	aliyunRefreshLead            = 6 * time.Minute
 )
 
 func parseOAuthExpiry(raw string) (time.Time, bool) {
