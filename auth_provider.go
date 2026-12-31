@@ -98,7 +98,11 @@ func firstNonEmptyString(values ...string) string {
 	return ""
 }
 
-const oauthRefreshIntervalSeconds = int64(3600)
+const (
+	oauthRefreshIntervalSeconds  = int64(3600)
+	aliyunRefreshIntervalSeconds = int64(2400)
+	aliyunRefreshLead            = 20 * time.Minute
+)
 
 func parseOAuthExpiry(raw string) (time.Time, bool) {
 	raw = strings.TrimSpace(raw)
@@ -125,12 +129,33 @@ func applyOAuthAuthMetadata(meta map[string]any, ac *authConfig) {
 		return
 	}
 	meta["access_token"] = token
-	meta["refresh_interval_seconds"] = oauthRefreshIntervalSeconds
+	meta["refresh_interval_seconds"] = oauthRefreshIntervalFor(ac)
 	if refresh := strings.TrimSpace(ac.OAuthRefreshToken); refresh != "" {
 		meta["refresh_token"] = refresh
 	} else {
 		delete(meta, "refresh_token")
 	}
+}
+
+func oauthRefreshIntervalFor(ac *authConfig) int64 {
+	if ac != nil && ac.OAuthProvider == "alibaba" && strings.TrimSpace(ac.OAuthRefreshToken) != "" {
+		return aliyunRefreshIntervalSeconds
+	}
+	return oauthRefreshIntervalSeconds
+}
+
+func aliyunRefreshDue(ac *authConfig, now time.Time) bool {
+	if ac == nil || strings.TrimSpace(ac.OAuthRefreshToken) == "" {
+		return false
+	}
+	if strings.TrimSpace(ac.OAuthAccessToken) == "" {
+		return true
+	}
+	exp, ok := parseOAuthExpiry(ac.OAuthExpiresAt)
+	if !ok {
+		return true
+	}
+	return !now.Before(exp.Add(-aliyunRefreshLead))
 }
 
 func applyOAuthLifecycleMetadata(meta map[string]any, ac *authConfig) {
@@ -161,6 +186,13 @@ func authKindForMetadata(ac *authConfig) string {
 func authNextRefreshAfter(ac *authConfig, now time.Time) time.Time {
 	if ac != nil && strings.TrimSpace(ac.OAuthAccessToken) != "" {
 		if exp, ok := parseOAuthExpiry(ac.OAuthExpiresAt); ok {
+			if ac.OAuthProvider == "alibaba" && strings.TrimSpace(ac.OAuthRefreshToken) != "" {
+				next := exp.Add(-aliyunRefreshLead)
+				if next.After(now) {
+					return next
+				}
+				return now.Add(30 * time.Second)
+			}
 			if exp.After(now) {
 				return exp
 			}
@@ -321,40 +353,54 @@ func (a *authProvider) RefreshAuth(ctx context.Context, req pluginapi.AuthRefres
 		return pluginapi.AuthRefreshResponse{}, err
 	}
 	now := time.Now().UTC()
-	if strings.TrimSpace(ac.OAuthAccessToken) != "" && oauthTokenExpired(ac.OAuthExpiresAt, now) {
+	if strings.TrimSpace(ac.OAuthAccessToken) != "" {
 		if ac.OAuthProvider == "alibaba" && strings.TrimSpace(ac.OAuthRefreshToken) != "" {
-			client := newAliyunClient(ac.OAuthSite, ac.Region)
-			if a != nil && a.aliyunClientFor != nil {
-				client = a.aliyunClientFor(ac.OAuthSite, ac.Region)
+			if aliyunRefreshDue(ac, now) {
+				client := newAliyunClient(ac.OAuthSite, ac.Region)
+				if a != nil && a.aliyunClientFor != nil {
+					client = a.aliyunClientFor(ac.OAuthSite, ac.Region)
+				}
+				tokens, refreshErr := client.RefreshTokens(ctx, ac.OAuthRefreshToken)
+				if refreshErr == nil {
+					refreshToken := strings.TrimSpace(tokens.RefreshToken)
+					if refreshToken == "" {
+						refreshToken = ac.OAuthRefreshToken
+					}
+					fields["oauth_access_token"] = tokens.AccessToken
+					fields["oauth_refresh_token"] = refreshToken
+					fields["oauth_expires_at"] = tokens.ExpiresAt.UTC().Format(time.RFC3339)
+					fields["oauth_provider"] = providerID
+					fields["oauth_source"] = "alibaba"
+					fields["auth_kind"] = "oauth"
+					fields["access_token"] = tokens.AccessToken
+					fields["refresh_token"] = refreshToken
+					rawStorage, marshalErr := json.Marshal(fields)
+					if marshalErr != nil {
+						return pluginapi.AuthRefreshResponse{}, authError("cannot encode auth storage")
+					}
+					// Parse the freshly persisted fields WITHOUT req.Metadata: host metadata
+					// still carries the previous OAuth lifecycle values and would otherwise
+					// override the rotated token pair.
+					ac, err = parseAuthConfig(a.cfg, rawStorage, nil)
+					if err != nil {
+						return pluginapi.AuthRefreshResponse{}, err
+					}
+					req.StorageJSON = rawStorage
+				} else if isTerminalOAuthRefreshError(refreshErr) {
+					return pluginapi.AuthRefreshResponse{}, &pluginabi.Error{
+						Code:       "refresh_token_invalidated",
+						Message:    "Alibaba Cloud OAuth session expired; reconnect the account in AI Providers",
+						HTTPStatus: http.StatusUnauthorized,
+					}
+				} else {
+					return pluginapi.AuthRefreshResponse{}, &pluginabi.Error{
+						Code:       "refresh_failed",
+						Message:    "Alibaba Cloud OAuth refresh failed; retry shortly",
+						HTTPStatus: http.StatusBadGateway,
+					}
+				}
 			}
-			tokens, refreshErr := client.RefreshTokens(ctx, ac.OAuthRefreshToken)
-			if refreshErr == nil {
-				fields["oauth_access_token"] = tokens.AccessToken
-				fields["oauth_refresh_token"] = tokens.RefreshToken
-				fields["oauth_expires_at"] = tokens.ExpiresAt.UTC().Format(time.RFC3339)
-				rawStorage, marshalErr := json.Marshal(fields)
-				if marshalErr != nil {
-					return pluginapi.AuthRefreshResponse{}, authError("cannot encode auth storage")
-				}
-				ac, err = parseAuthConfig(a.cfg, rawStorage, req.Metadata)
-				if err != nil {
-					return pluginapi.AuthRefreshResponse{}, err
-				}
-				req.StorageJSON = rawStorage
-			} else if isTerminalOAuthRefreshError(refreshErr) {
-				return pluginapi.AuthRefreshResponse{}, &pluginabi.Error{
-					Code:       "refresh_token_invalidated",
-					Message:    "Alibaba Cloud OAuth session expired; reconnect the account in AI Providers",
-					HTTPStatus: http.StatusUnauthorized,
-				}
-			} else {
-				return pluginapi.AuthRefreshResponse{}, &pluginabi.Error{
-					Code:       "refresh_failed",
-					Message:    "Alibaba Cloud OAuth refresh failed; retry shortly",
-					HTTPStatus: http.StatusBadGateway,
-				}
-			}
-		} else {
+		} else if oauthTokenExpired(ac.OAuthExpiresAt, now) {
 			providerName := "QwenCloud"
 			if ac.OAuthProvider == "alibaba" {
 				providerName = "Alibaba Cloud"

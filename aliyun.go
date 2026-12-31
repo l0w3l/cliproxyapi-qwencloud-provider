@@ -187,6 +187,7 @@ func (c *aliyunClient) StartAuth() (authURL, state, verifier string, err error) 
 	q.Set("state", state)
 	q.Set("code_challenge", challenge)
 	q.Set("code_challenge_method", "S256")
+	q.Set("access_type", "offline")
 	u.RawQuery = q.Encode()
 	return u.String(), state, verifier, nil
 }

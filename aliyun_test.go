@@ -101,7 +101,7 @@ func TestAliyunClientOAuthAndTokenPlanUsage(t *testing.T) {
 		t.Fatal(err)
 	}
 	q := u.Query()
-	if u.Host != "signin.alibabacloud.com" || q.Get("client_id") != aliyunClientIDInternational || q.Get("redirect_uri") != aliyunOAuthRedirectURI || q.Get("response_type") != "code" || q.Get("code_challenge_method") != "S256" || q.Get("code_challenge") == "" || q.Get("state") != state || verifier == "" {
+	if u.Host != "signin.alibabacloud.com" || q.Get("client_id") != aliyunClientIDInternational || q.Get("redirect_uri") != aliyunOAuthRedirectURI || q.Get("response_type") != "code" || q.Get("code_challenge_method") != "S256" || q.Get("code_challenge") == "" || q.Get("state") != state || q.Get("access_type") != "offline" || verifier == "" {
 		t.Fatalf("auth url = %s", authURL)
 	}
 	callback := aliyunOAuthRedirectURI + "?code=test-code&state=" + url.QueryEscape(state)
@@ -262,5 +262,65 @@ func TestQuotaProviderAlibabaClientArguments(t *testing.T) {
 	client := qp.aliyunClientForAuth("international", "ap-southeast-1")
 	if client.Site != "international" || client.Region != "ap-southeast-1" || client.ConsoleAction != "IntlBroadScopeAspnGateway" {
 		t.Fatalf("aliyun client = %#v", client)
+	}
+}
+
+func TestAuthProviderRefreshAlibabaProactivelyAndReplaceStaleMetadata(t *testing.T) {
+	client, server := newMockAliyunClient(t)
+	defer server.Close()
+	client.now = func() time.Time { return time.Now().UTC() }
+	cfg := mustConfig(t, "region: ap-southeast-1\n")
+	ap := newAuthProvider(cfg)
+	ap.aliyunClientFor = func(string, string) *aliyunClient { return client }
+	expiry := time.Now().UTC().Add(10 * time.Minute).Format(time.RFC3339)
+	oldExpiry := time.Now().UTC().Add(-time.Hour).Format(time.RFC3339)
+	storage := testAuthStorage(t, "sk-sp-test-key-123456", map[string]any{
+		"oauth_provider":      providerID,
+		"oauth_source":        "alibaba",
+		"oauth_site":          "international",
+		"oauth_access_token":  "aliyun-access",
+		"oauth_refresh_token": "aliyun-refresh",
+		"oauth_expires_at":    expiry,
+		"oauth_connected":     true,
+	})
+	refreshed, err := ap.RefreshAuth(context.Background(), pluginapi.AuthRefreshRequest{
+		AuthID:      "qwen-alibaba.json",
+		StorageJSON: storage,
+		Metadata: map[string]any{
+			"type":                providerID,
+			"auth_kind":           "oauth",
+			"plan_type":           "token_plan",
+			"access_token":        "aliyun-access",
+			"refresh_token":       "aliyun-refresh",
+			"oauth_provider":      providerID,
+			"oauth_source":        "alibaba",
+			"oauth_site":          "international",
+			"oauth_access_token":  "aliyun-access",
+			"oauth_refresh_token": "aliyun-refresh",
+			"oauth_expires_at":    oldExpiry,
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if refreshed.Auth.Metadata["oauth_access_token"] != "aliyun-access-2" ||
+		refreshed.Auth.Metadata["oauth_refresh_token"] != "aliyun-refresh-2" ||
+		refreshed.Auth.Metadata["refresh_token"] != "aliyun-refresh-2" ||
+		refreshed.Auth.Metadata["access_token"] != "aliyun-access-2" {
+		t.Fatalf("refreshed metadata kept stale tokens: %#v", refreshed.Auth.Metadata)
+	}
+	if refreshed.Auth.Metadata["oauth_expires_at"] == oldExpiry {
+		t.Fatalf("refreshed metadata kept stale expiry: %#v", refreshed.Auth.Metadata)
+	}
+	if refreshed.Auth.Metadata["refresh_interval_seconds"] != aliyunRefreshIntervalSeconds {
+		t.Fatalf("refresh_interval_seconds = %#v, want %d", refreshed.Auth.Metadata["refresh_interval_seconds"], aliyunRefreshIntervalSeconds)
+	}
+	if !refreshed.NextRefreshAfter.After(time.Now().Add(time.Hour)) {
+		t.Fatalf("NextRefreshAfter = %v, want proactive refresh before expiry", refreshed.NextRefreshAfter)
+	}
+	for _, needle := range []string{`"oauth_access_token":"aliyun-access-2"`, `"oauth_refresh_token":"aliyun-refresh-2"`} {
+		if !strings.Contains(string(refreshed.Auth.StorageJSON), needle) {
+			t.Fatalf("refreshed storage missing %s: %s", needle, refreshed.Auth.StorageJSON)
+		}
 	}
 }
